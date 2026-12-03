@@ -17,7 +17,7 @@ import java.util.Set;
  * such members to an equivalent one on an accessible supertype, and falls
  * back to setAccessible where the module system allows it.
  */
-final class Access {
+final class ReflectionAccess {
 
     static boolean accessible(Member m) {
         Class<?> c = m.getDeclaringClass();
@@ -82,6 +82,6 @@ final class Access {
         return null;
     }
 
-    private Access() {
+    private ReflectionAccess() {
     }
 }

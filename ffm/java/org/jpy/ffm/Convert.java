@@ -43,6 +43,26 @@ final class Convert {
         }
     }
 
+    /**
+     * Converts a value assigned to an item of a primitive Java array. Like {@link #toJavaArg}, but a
+     * value that is not a number raises TypeError (the Python error stays set) instead of becoming
+     * -1. C jpy stores the -1 and still raises, so its array changes; here it keeps its old value.
+     */
+    static Object toJavaArrayItem(MemorySegment pyItem, Class<?> componentType) {
+        if (componentType == boolean.class || pyItem.equals(Py_None)) {
+            return toJavaArg(pyItem, componentType);
+        }
+        if (componentType == float.class) return (float) CPython.asDouble(pyItem);
+        if (componentType == double.class) return CPython.asDouble(pyItem);
+        long v = CPython.asLong(pyItem);
+        if (componentType == byte.class) return (byte) v;
+        if (componentType == char.class) return (char) v;
+        if (componentType == short.class) return (short) v;
+        if (componentType == int.class) return (int) v;
+        if (componentType == long.class) return v;
+        throw CPython.runtimeError("internal error: illegal component type " + componentType.getName());
+    }
+
     // ------------------------------------------------------------------
     // Method arguments: JType_ConvertPyArgTo*Arg, selected by parameter type
     // ------------------------------------------------------------------
@@ -62,13 +82,13 @@ final class Convert {
         if (paramType == String.class) {
             return pyArg.equals(Py_None) ? null : CPython.toJavaString(pyArg);
         }
-        if (paramType == Constants.PY_OBJECT_CLASS) {
+        if (paramType == JpyJavaApiAccess.PY_OBJECT_CLASS) {
             // JType_ConvertPyArgToJPyObjectArg: every argument, None included, becomes a PyObject
-            return PyObjects.wrap(pyArg);
+            return JpyJavaApiAccess.wrap(pyArg);
         }
         // JType_ConvertPyArgToJObjectArg
         if (pyArg.equals(Py_None)) return null;
-        Object wrapped = JObjects.get(pyArg);
+        Object wrapped = JavaObjectRegistry.get(pyArg);
         if (wrapped != null) return wrapped;
         // TODO(session 5): primitive-array parameter from a Python buffer object
         return toJavaObject(pyArg, paramType, false);
@@ -82,11 +102,11 @@ final class Convert {
         if (pyArg.equals(Py_None)) {
             return null;
         }
-        Object wrapped = JObjects.get(pyArg);
+        Object wrapped = JavaObjectRegistry.get(pyArg);
         if (wrapped != null && target.isInstance(wrapped)) {
             return wrapped;
         }
-        JavaType asType = JTypes.byPyType(pyArg.address());
+        JavaType asType = JavaTypeRegistry.byPyType(pyArg.address());
         if (asType != null && target.isAssignableFrom(Class.class)) {
             return asType.clazz;
         }
@@ -126,8 +146,8 @@ final class Convert {
             if (CPython.isFloat(pyArg)) return asJDouble(pyArg);
             throw conversionError(pyArg, target.getName());
         }
-        if (target == Constants.PY_OBJECT_CLASS) {
-            return PyObjects.wrap(pyArg);
+        if (target == JpyJavaApiAccess.PY_OBJECT_CLASS) {
+            return JpyJavaApiAccess.wrap(pyArg);
         }
         if (CPython.isStr(pyArg) && target.isAssignableFrom(String.class)) {
             return CPython.toJavaString(pyArg);
@@ -153,7 +173,7 @@ final class Convert {
             return (float) asJDouble(pyArg);
         }
         if (target == Object.class && allowObjectWrapping) {
-            return PyObjects.wrap(pyArg);
+            return JpyJavaApiAccess.wrap(pyArg);
         }
         throw conversionError(pyArg, target.getName());
     }
@@ -259,8 +279,8 @@ final class Convert {
                 return toPython(v, runtime);
             }
         }
-        if (PyObjects.isPyObjectClass(declared)) {
-            MemorySegment o = PyObjects.pointer((org.jpy.PyObject) v);
+        if (JpyJavaApiAccess.isPyObjectClass(declared)) {
+            MemorySegment o = JpyJavaApiAccess.pointer((org.jpy.PyObject) v);
             CPython.incRef(o);
             return o;
         }
@@ -268,12 +288,12 @@ final class Convert {
             // An object made by PyObject.createProxy goes back to Python as the original Python object.
             org.jpy.PyObject proxied = org.jpy.PyObject.unwrapProxy(v);
             if (proxied != null) {
-                MemorySegment o = PyObjects.pointer(proxied);
+                MemorySegment o = JpyJavaApiAccess.pointer(proxied);
                 CPython.incRef(o);
                 return o;
             }
         }
-        return JObjects.wrap(v, JTypes.getType(declared, false));
+        return JavaObjectRegistry.wrap(v, JavaTypeRegistry.getType(declared, false));
     }
 
     private Convert() {

@@ -22,14 +22,14 @@ import static org.jpy.ffm.CPython.NULL;
  * escaping an upcall stub terminates the JVM. Failures set the Python error
  * indicator and return the slot's error value (NULL, -1).
  */
-final class Slots {
+final class PyTypeSlotUpcalls {
 
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
     private static MemorySegment stub(String method, FunctionDescriptor fd) {
         try {
             return Linker.nativeLinker().upcallStub(
-                    LOOKUP.findStatic(Slots.class, method, fd.toMethodType()), fd, Arena.global());
+                    LOOKUP.findStatic(PyTypeSlotUpcalls.class, method, fd.toMethodType()), fd, Arena.global());
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
@@ -126,20 +126,20 @@ final class Slots {
         long fixed = CPython.Py_TPFLAGS_IMMUTABLETYPE;
         long noNew = CPython.Py_TPFLAGS_DISALLOW_INSTANTIATION | fixed;
         // A real heap subclass of `type`; Java types are created through PyType_FromMetaclass with it.
-        metaType = JTypes.fromSpec("jpy.JTypeMeta", CPython.Py_TPFLAGS_BASETYPE | fixed, List.of(
+        metaType = JavaTypeRegistry.fromSpec("jpy.JTypeMeta", CPython.Py_TPFLAGS_BASETYPE | fixed, List.of(
                 new long[]{CPython.Py_tp_getattro, META_GETATTRO.address()},
                 new long[]{CPython.Py_tp_setattro, META_SETATTRO.address()}), CPython.PyType_Type);
         CPython.setAttr(module, "JTypeMeta", metaType);
-        JTypes.rootType = JTypes.fromSpec("jpy.JType", CPython.Py_TPFLAGS_BASETYPE | noNew, List.of(
+        JavaTypeRegistry.rootType = JavaTypeRegistry.fromSpec("jpy.JType", CPython.Py_TPFLAGS_BASETYPE | noNew, List.of(
                 new long[]{CPython.Py_tp_doc, doc("Java Meta Type")}), null);
-        overloadedMethodType = JTypes.fromSpec("jpy.JOverloadedMethod", noNew, List.of(
+        overloadedMethodType = JavaTypeRegistry.fromSpec("jpy.JOverloadedMethod", noNew, List.of(
                 new long[]{CPython.Py_tp_doc, doc("Java Overloaded Method")},
                 new long[]{CPython.Py_tp_call, OM_CALL.address()},
                 new long[]{CPython.Py_tp_repr, OM_REPR.address()},
                 new long[]{CPython.Py_tp_str, OM_STR.address()},
                 new long[]{CPython.Py_tp_dealloc, OM_DEALLOC.address()},
                 new long[]{CPython.Py_tp_getset, getsets(OM_GET, "decl_class", "name", "methods").address()}), null);
-        methodType = JTypes.fromSpec("jpy.JMethod", noNew, List.of(
+        methodType = JavaTypeRegistry.fromSpec("jpy.JMethod", noNew, List.of(
                 new long[]{CPython.Py_tp_doc, doc("Java Method Wrapper")},
                 new long[]{CPython.Py_tp_repr, JM_REPR.address()},
                 new long[]{CPython.Py_tp_str, JM_STR.address()},
@@ -157,13 +157,13 @@ final class Slots {
                                 "Sets whether the method parameter given by index is a mere output value (and not read from)",
                                 "Sets whether the method parameter given by index is the return value"}).address()}), null);
         CPython.setAttr(module, "JMethod", methodType);
-        fieldType = JTypes.fromSpec("jpy.JField", noNew, List.of(
+        fieldType = JavaTypeRegistry.fromSpec("jpy.JField", noNew, List.of(
                 new long[]{CPython.Py_tp_doc, doc("Java Field Wrapper")},
                 new long[]{CPython.Py_tp_repr, FIELD_REPR.address()},
                 new long[]{CPython.Py_tp_str, FIELD_STR.address()},
                 new long[]{CPython.Py_tp_dealloc, FIELD_DEALLOC.address()},
                 new long[]{CPython.Py_tp_getset, getsets(FIELD_GET, "name", "is_static", "is_final").address()}), null);
-        CPython.setAttr(module, "JType", JTypes.rootType);
+        CPython.setAttr(module, "JType", JavaTypeRegistry.rootType);
         CPython.setAttr(module, "JOverloadedMethod", overloadedMethodType);
         CPython.setAttr(module, "JField", fieldType);
     }
@@ -179,15 +179,15 @@ final class Slots {
      */
     static MemorySegment metaGetattro(MemorySegment type, MemorySegment name) {
         try {
-            JavaType jt = JTypes.byPyType(type.address());
+            JavaType jt = JavaTypeRegistry.byPyType(type.address());
             if (jt != null) {
                 // Python's own introspection (T.__dict__, T.__name__, T.__mro__, ...) must not
                 // resolve: jpy_typeres_test.py checks via T.__dict__ that types resolve late.
                 if (!jt.resolved && !jt.resolving && !isDunder(CPython.toJavaString(name))) {
-                    JTypes.resolve(jt);
+                    JavaTypeRegistry.resolve(jt);
                 }
                 Field f = jt.resolved && hasStaticFields(jt)
-                        ? JTypes.findStaticField(jt, CPython.toJavaString(name)) : null;
+                        ? JavaTypeRegistry.findStaticField(jt, CPython.toJavaString(name)) : null;
                 if (f != null) {
                     return JFieldInfo.read(f, null);
                 }
@@ -202,13 +202,13 @@ final class Slots {
     /** T.name = value: writes public static non-final Java fields; everything else as type.__setattr__. */
     static int metaSetattro(MemorySegment type, MemorySegment name, MemorySegment value) {
         try {
-            JavaType jt = JTypes.byPyType(type.address());
+            JavaType jt = JavaTypeRegistry.byPyType(type.address());
             if (jt != null && !value.equals(NULL)) {
                 if (!jt.resolved && !jt.resolving) {
-                    JTypes.resolve(jt);
+                    JavaTypeRegistry.resolve(jt);
                 }
                 Field f = jt.resolved && hasStaticFields(jt)
-                        ? JTypes.findStaticField(jt, CPython.toJavaString(name)) : null;
+                        ? JavaTypeRegistry.findStaticField(jt, CPython.toJavaString(name)) : null;
                 if (f != null) {
                     JFieldInfo.writeStatic(f, value);
                     return 0;
@@ -242,14 +242,14 @@ final class Slots {
     /** JObj_init: run the best-matching public constructor ("__jinit__"). */
     static int jobjInit(MemorySegment self, MemorySegment args, MemorySegment kwds) {
         try {
-            JavaType jt = JObjects.javaTypeOf(self);
+            JavaType jt = JavaObjectRegistry.javaTypeOf(self);
             OverloadSet ctors = jt != null ? jt.constructors : null;
             if (ctors == null) {
                 throw CPython.runtimeError("no constructor found (missing JType attribute '__jinit__')");
             }
             OverloadSet.Found f = ctors.find(args, false);
             Object created = OverloadSet.construct(f.method(), args, f.isVarArgsArray());
-            JObjects.put(self, created);
+            JavaObjectRegistry.put(self, created);
             return 0;
         } catch (Throwable t) {
             CPython.setPythonError(t);
@@ -260,9 +260,9 @@ final class Slots {
     /** JObj_dealloc. Must not raise. */
     static void jobjDealloc(MemorySegment self) {
         try {
-            ArrayExports.onDealloc(self, JObjects.get(self));
+            ArrayExports.onDealloc(self, JavaObjectRegistry.get(self));
             JpyModule.releaseByteBuffer(self);
-            JObjects.remove(self);
+            JavaObjectRegistry.remove(self);
             CPython.freeHeapInstance(self);
         } catch (Throwable t) {
             t.printStackTrace();
@@ -272,15 +272,15 @@ final class Slots {
     /** JObj_getattro: resolve the type on first use, bind methods, read fields. */
     static MemorySegment jobjGetattro(MemorySegment self, MemorySegment name) {
         try {
-            JavaType jt = JObjects.javaTypeOf(self);
+            JavaType jt = JavaObjectRegistry.javaTypeOf(self);
             if (jt != null && !jt.resolved) {
-                JTypes.resolve(jt);
+                JavaTypeRegistry.resolve(jt);
             }
             MemorySegment value = CPython.genericGetAttrOrNull(self, name);
             if (value.equals(NULL)) {
                 // obj.STATIC_FIELD reads a public static non-final field, as Java allows
                 if (jt != null && jt.resolved && hasStaticFields(jt) && CPython.errMatches(CPython.PyExc_AttributeError)) {
-                    Field f = JTypes.findStaticField(jt, CPython.toJavaString(name));
+                    Field f = JavaTypeRegistry.findStaticField(jt, CPython.toJavaString(name));
                     if (f != null) {
                         CPython.errClear();
                         return JFieldInfo.read(f, null);
@@ -314,12 +314,12 @@ final class Slots {
             if (old.equals(NULL)) {
                 CPython.errClear();
                 // obj.STATIC_FIELD = v writes a public static non-final field, as Java allows
-                JavaType jt = JObjects.javaTypeOf(self);
+                JavaType jt = JavaObjectRegistry.javaTypeOf(self);
                 if (jt != null && !value.equals(NULL)) {
                     if (!jt.resolved) {
-                        JTypes.resolve(jt);
+                        JavaTypeRegistry.resolve(jt);
                     }
-                    Field f = hasStaticFields(jt) ? JTypes.findStaticField(jt, CPython.toJavaString(name)) : null;
+                    Field f = hasStaticFields(jt) ? JavaTypeRegistry.findStaticField(jt, CPython.toJavaString(name)) : null;
                     if (f != null) {
                         JFieldInfo.writeStatic(f, value);
                         return 0;
@@ -346,8 +346,8 @@ final class Slots {
     /** JObj_richcompare. Non-Java operands compare False for every operator, as in the C jpy. */
     static MemorySegment jobjRichcompare(MemorySegment a, MemorySegment b, int op) {
         try {
-            Object oa = JObjects.get(a);
-            Object ob = JObjects.get(b);
+            Object oa = JavaObjectRegistry.get(a);
+            Object ob = JavaObjectRegistry.get(b);
             if (oa == null || ob == null) {
                 return CPython.newBool(false);
             }
@@ -408,7 +408,7 @@ final class Slots {
     /** JObj_repr: "<tp_name>(objectRef=0x...)". */
     static MemorySegment jobjRepr(MemorySegment self) {
         try {
-            Object o = JObjects.get(self);
+            Object o = JavaObjectRegistry.get(self);
             String ref = o == null ? "0x0" : "0x" + Integer.toHexString(System.identityHashCode(o));
             return CPython.newStr(CPython.typeName(self) + "(objectRef=" + ref + ")");
         } catch (Throwable t) {
@@ -420,7 +420,7 @@ final class Slots {
     /** JObj_str: toString(). */
     static MemorySegment jobjStr(MemorySegment self) {
         try {
-            Object o = JObjects.get(self);
+            Object o = JavaObjectRegistry.get(self);
             if (o == null) {
                 return CPython.none();
             }
@@ -466,7 +466,7 @@ final class Slots {
             }
             Class<?> component = jt.componentType.clazz;
             Object item = component.isPrimitive()
-                    ? Convert.toJavaArg(value, component)
+                    ? Convert.toJavaArrayItem(value, component)
                     : Convert.toJavaObject(value, component, false);
             try {
                 Array.set(requireJavaObject(self), (int) index, item);
@@ -502,7 +502,7 @@ final class Slots {
     }
 
     private static JavaType arrayTypeOf(MemorySegment self) {
-        JavaType jt = JObjects.javaTypeOf(self);
+        JavaType jt = JavaObjectRegistry.javaTypeOf(self);
         if (jt == null || jt.componentType == null) {
             throw CPython.runtimeError("internal error: object is not an array");
         }
@@ -510,7 +510,7 @@ final class Slots {
     }
 
     private static Object requireJavaObject(MemorySegment self) {
-        Object o = JObjects.get(self);
+        Object o = JavaObjectRegistry.get(self);
         if (o == null) {
             throw CPython.runtimeError("Java object is not initialized");
         }
@@ -664,7 +664,7 @@ final class Slots {
     static MemorySegment jmGetParamType(MemorySegment self, MemorySegment args) {
         try {
             OverloadSet.JMethod m = jmethod(self);
-            JavaType t = JTypes.getType(m.paramTypes[paramIndex(m, args, "get_param_type", false)], false);
+            JavaType t = JavaTypeRegistry.getType(m.paramTypes[paramIndex(m, args, "get_param_type", false)], false);
             CPython.incRef(t.pyType);
             return t.pyType;
         } catch (Throwable t) {
@@ -802,6 +802,6 @@ final class Slots {
         }
     }
 
-    private Slots() {
+    private PyTypeSlotUpcalls() {
     }
 }

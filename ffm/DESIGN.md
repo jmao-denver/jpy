@@ -53,8 +53,8 @@ struct. Instead, Java maps key everything by the Python object's address:
 
 | Python object | Java state |
 |---|---|
-| instance of a Java type | the wrapped Java object (`JObjects`) |
-| Java type object | `JavaType` (`JTypes`) |
+| instance of a Java type | the wrapped Java object (`JavaObjectRegistry`) |
+| Java type object | `JavaType` (`JavaTypeRegistry`) |
 | `jpy.JOverloadedMethod` | `OverloadSet` |
 | `jpy.JField` | `JFieldInfo` |
 
@@ -102,7 +102,7 @@ more permissive behavior.
   `Constructor.newInstance`, with the GIL released around the call (the C
   jpy's `Py_BEGIN_ALLOW_THREADS`).
 - Access control: JNI ignores Java access rules; reflection does not.
-  `Access.usable` maps a public method declared in a non-public class to the
+  `ReflectionAccess.usable` maps a public method declared in a non-public class to the
   same method on an accessible supertype, else tries `setAccessible`.
   **Risk:** a JDK-internal class with no public supertype declaring the
   method will fail where JNI worked. Fix if it shows up: `--add-opens`, or
@@ -149,7 +149,7 @@ its executable (decided 2026-10-05, reversing the 2026-10-02 call). On Linux
 that includes Ubuntu's and Debian's own `python3`, uv's Linux builds, and the
 Python in Deephaven's server image. There `dladdr` finds the executable
 itself, so `jpy.py` passes `-Djpy.pythonLib=process`. `CPython` then finds the
-Python API with `dlsym(RTLD_DEFAULT)` (`Dl.processLookup`), which searches
+Python API with `dlsym(RTLD_DEFAULT)` (`DynamicLinker.processLookup`), which searches
 everything the process has loaded, the executable included. This is how C
 jpy's extension module finds Python's functions too. Opening a libpython file
 found on disk would be wrong: uv ships one next to its executable, and
@@ -184,6 +184,7 @@ listed separately in §11.
 |---|---|---|
 | int argument overflow leaves an `OverflowError` pending | same truncated value, error cleared | a pending error surfaces later as `SystemError` |
 | `hashCode() == -1` breaks `hash()` | maps to -2 | see above |
+| a non-number assigned to a primitive array item stores -1, then raises `TypeError` | raises `TypeError`, item unchanged | C reports success with the error pending, so it only raises by luck; Python's own sequences leave the item alone |
 | failing `type_translations` callback returns None with an error pending | error propagates | same reason |
 | `PyLib.repr` failure returns null with the Python error still pending | returns null, error cleared | same reason |
 | `PyLib.pyDictContains` never releases the converted key | released | reference leak |
@@ -321,7 +322,7 @@ replaces two classes with copies under `ffm/java/org/jpy`:
 The bridge needs a few package-private members (`new PyObject(long,
 boolean)`, the `KeyError` and `StopIteration` constructors,
 `PyDictWrapper.getPointer`). `PyLib`'s static initializer hands them to
-`org.jpy.ffm.PyObjects` as hooks, so `org.jpy`'s public API does not grow.
+`org.jpy.ffm.JpyJavaApiAccess` as hooks, so `org.jpy`'s public API does not grow.
 
 Each entry point takes the GIL with `PyGILState_Ensure` and refuses with a
 `RuntimeException` while the interpreter is finalizing, as the C jpy's
@@ -435,6 +436,34 @@ Primitive types have no `jclass`/`jclassname`. `jpy.JField` has the C repr,
 `JOverloadedMethod`, `JMethod` and `JField`. The module no longer shows
 `Diag`, `os` or `sys`.
 
+## 16. Downcall declarations: hand-written, checked with jextract
+
+The bridge declares its ~90 CPython downcalls by hand, one `dc(...)` or
+`optional(...)` line each in `CPython.java` and `PyLibImpl.java`. jextract
+was weighed against them (decided 2026-11-30) and is used only as a
+dev-time check. Generating the bindings would have needed hand edits that
+must be redone after every regeneration: the generated symbol lookup,
+`loaderLookup().or(defaultLookup())`, cannot see a libpython built into the
+python executable (§5). It would also need a second generated set for
+Windows, where C `long` is 32-bit, and 7 of the functions the bridge needs
+are outside the Stable ABI, so the Limited API view alone would not cover
+them.
+
+`ffm/jextract_check.py` runs jextract on each Python's headers, first with
+`Py_LIMITED_API` set to that version, then on the full headers for the rest.
+Free-threaded builds get only the full pass, since the Limited API is not
+available there before 3.15. `ffm/jextract-check/SignatureCheck.java` then
+loads the bridge's real `MethodHandle`s with that Python's libpython and
+compares each handle's type with jextract's descriptor. Any difference fails
+the check. On 2026-11-30 all 88 handles matched on 3.12 (86, plus 2 that only
+3.13 exports), 3.13, 3.13t, 3.14 and 3.14t. A deliberately wrong declaration
+(`PyGILState_Release` taking a `long`) was caught. `Py_REFCNT` (3.14+) is not
+checked: loading its holder class reads the object header, which needs a
+running interpreter. The check needs jextract
+([jdk.java.net/jextract](https://jdk.java.net/jextract/)) and the Python
+headers, so normal builds and CI do not run it. Run it after adding or
+changing a downcall.
+
 ## How to reproduce
 
 ```
@@ -446,6 +475,7 @@ ffm/matrix.sh jpy_gettype_test.py    # same on 3.12, 3.13, 3.14, 3.13t, 3.14t
 ffm/junit.sh                         # jpy's JUnit tests (Java-first), as jpy's CI runs them
 ffm/matrix.sh junit                  # same on all five interpreters
 ffm/sweep.sh                         # everything above on all five interpreters, each in a venv with numpy
+JEXTRACT=<jextract> ffm/jextract_check.py  # downcall signatures against each venv's CPython headers (dev-time, needs jextract)
 ```
 
 `ffm/tests/` holds unittest files for behavior only the FFM jpy has (the C

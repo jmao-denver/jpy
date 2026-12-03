@@ -10,7 +10,7 @@ import static java.lang.foreign.ValueLayout.JAVA_BYTE;
  * around GetPrimitiveArrayCritical). Copies need no pinning: FFM copies into heap arrays directly.
  * Unaligned layouts, because a Python buffer's start address carries no alignment guarantee.
  */
-final class Buffers {
+final class ArrayCopy {
 
     static ValueLayout layout(Class<?> component) {
         if (component == byte.class) return JAVA_BYTE;
@@ -47,6 +47,6 @@ final class Buffers {
         }
     }
 
-    private Buffers() {
+    private ArrayCopy() {
     }
 }

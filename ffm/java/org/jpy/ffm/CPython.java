@@ -40,7 +40,7 @@ public final class CPython {
             throw new IllegalStateException("system property 'jpy.pythonLib' is not set");
         }
         // jpy.py passes "process" when the running Python has libpython built into its executable.
-        LIB = path.equals(PROCESS) ? Dl.processLookup() : SymbolLookup.libraryLookup(Path.of(path), GLOBAL);
+        LIB = path.equals(PROCESS) ? DynamicLinker.processLookup() : SymbolLookup.libraryLookup(Path.of(path), GLOBAL);
     }
 
     public static final MemorySegment NULL = MemorySegment.NULL;
@@ -525,7 +525,7 @@ public final class CPython {
         try {
             MemorySegment t = check((MemorySegment) PyObject_Type.invokeExact(o));
             try {
-                JavaType jt = JTypes.byPyType(t.address());
+                JavaType jt = JavaTypeRegistry.byPyType(t.address());
                 if (jt != null) {
                     return jt.name;
                 }

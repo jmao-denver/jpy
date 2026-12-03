@@ -11,7 +11,7 @@ import org.jpy.PyObject;
  * PyDictWrapper.getPointer(). org.jpy.PyLib installs the hooks when it initializes, so
  * org.jpy keeps its public API unchanged.
  */
-public final class PyObjects {
+public final class JpyJavaApiAccess {
 
     /** Implemented by org.jpy.PyLib. */
     public interface Hooks {
@@ -26,6 +26,9 @@ public final class PyObjects {
         long dictWrapperPointer(Object o);
     }
 
+    /** org.jpy.PyObject: parameters and targets of this type take any Python object, wrapped. */
+    static final Class<?> PY_OBJECT_CLASS = PyObject.class;
+
     private static volatile Hooks hooks;
 
     public static void install(Hooks h) {
@@ -37,7 +40,7 @@ public final class PyObjects {
         if (h == null) {
             // Python-first: nothing on the Java side has touched PyLib yet. Initializing it installs the hooks.
             try {
-                Class.forName("org.jpy.PyLib", true, PyObjects.class.getClassLoader());
+                Class.forName("org.jpy.PyLib", true, JpyJavaApiAccess.class.getClassLoader());
             } catch (ClassNotFoundException e) {
                 throw new IllegalStateException(e);
             }
@@ -61,6 +64,6 @@ public final class PyObjects {
         return c == PyObject.class || c == PyModule.class;
     }
 
-    private PyObjects() {
+    private JpyJavaApiAccess() {
     }
 }

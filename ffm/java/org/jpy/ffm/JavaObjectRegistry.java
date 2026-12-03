@@ -9,7 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * the entry is added when the instance is created or initialized and removed
  * in its tp_dealloc, so an address is never reused while its entry exists.
  */
-final class JObjects {
+final class JavaObjectRegistry {
 
     private static final ConcurrentHashMap<Long, Object> TABLE = new ConcurrentHashMap<>();
 
@@ -37,7 +37,7 @@ final class JObjects {
 
     /** The Java type of pyObj's exact Python type, or null if it is not a Java type. */
     static JavaType javaTypeOf(MemorySegment pyObj) {
-        return JTypes.byPyType(CPython.typeAddress(pyObj));
+        return JavaTypeRegistry.byPyType(CPython.typeAddress(pyObj));
     }
 
     /**
@@ -70,6 +70,6 @@ final class JObjects {
         }
     }
 
-    private JObjects() {
+    private JavaObjectRegistry() {
     }
 }

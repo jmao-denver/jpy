@@ -42,7 +42,7 @@ final class ArrayExports {
             this.count = Array.getLength(array);
             this.itemSize = OverloadSet.primitiveSize(component);
             this.data = arena.allocate(Math.max(1L, (long) count * itemSize), 8);
-            Buffers.copyOut(array, data, component, count);
+            ArrayCopy.copyOut(array, data, component, count);
             this.shapeAndStrides = arena.allocate(16, 8);
             shapeAndStrides.set(JAVA_LONG, 0, count);
             shapeAndStrides.set(JAVA_LONG, 8, itemSize);
@@ -113,7 +113,7 @@ final class ArrayExports {
         }
         try {
             if (!e.allReadonly && array != null) {
-                Buffers.copyIn(e.data, array, e.component, e.count);
+                ArrayCopy.copyIn(e.data, array, e.component, e.count);
             }
         } finally {
             e.arena.close();

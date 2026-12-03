@@ -163,10 +163,10 @@ public final class PyLibImpl {
                 CPython.errClear();
             }
             if (CPython.isInstance(exc, PyExc_KeyError)) {
-                return PyObjects.hooks().newKeyError(message);
+                return JpyJavaApiAccess.hooks().newKeyError(message);
             }
             if (CPython.isInstance(exc, PyExc_StopIteration)) {
-                return PyObjects.hooks().newStopIteration(message);
+                return JpyJavaApiAccess.hooks().newStopIteration(message);
             }
             return new RuntimeException(message);
         } finally {
@@ -256,7 +256,7 @@ public final class PyLibImpl {
             if (Py_SetPythonHome != null) {
                 Py_SetPythonHome.invokeExact(home);
             } else {
-                Dl.setenv("PYTHONHOME", pythonHome);
+                DynamicLinker.setenv("PYTHONHOME", pythonHome);
             }
             return true;
         } catch (Throwable t) {
@@ -506,9 +506,9 @@ public final class PyLibImpl {
                     pyGlobals = mainGlobals();
                     decGlobals = true;
                 } else if (jGlobals instanceof PyObject p) {
-                    pyGlobals = PyObjects.pointer(p);
-                } else if (PyObjects.hooks().dictWrapperPointer(jGlobals) != 0) {
-                    pyGlobals = ptr(PyObjects.hooks().dictWrapperPointer(jGlobals));
+                    pyGlobals = JpyJavaApiAccess.pointer(p);
+                } else if (JpyJavaApiAccess.hooks().dictWrapperPointer(jGlobals) != 0) {
+                    pyGlobals = ptr(JpyJavaApiAccess.hooks().dictWrapperPointer(jGlobals));
                 } else if (jGlobals instanceof Map<?, ?> m) {
                     pyGlobals = mapToDict(m);
                     if (pyGlobals == null) {
@@ -523,9 +523,9 @@ public final class PyLibImpl {
                 if (jLocals == null) {
                     pyLocals = pyGlobals;
                 } else if (jLocals instanceof PyObject p) {
-                    pyLocals = PyObjects.pointer(p);
-                } else if (PyObjects.hooks().dictWrapperPointer(jLocals) != 0) {
-                    pyLocals = ptr(PyObjects.hooks().dictWrapperPointer(jLocals));
+                    pyLocals = JpyJavaApiAccess.pointer(p);
+                } else if (JpyJavaApiAccess.hooks().dictWrapperPointer(jLocals) != 0) {
+                    pyLocals = ptr(JpyJavaApiAccess.hooks().dictWrapperPointer(jLocals));
                 } else if (jLocals instanceof Map<?, ?> m) {
                     pyLocals = mapToDict(m);
                     if (pyLocals == null) {
@@ -652,7 +652,7 @@ public final class PyLibImpl {
             try {
                 MemorySegment globals = mainGlobals();
                 try {
-                    return PyObjects.wrap(globals);
+                    return JpyJavaApiAccess.wrap(globals);
                 } finally {
                     CPython.decRef(globals);
                 }
@@ -688,7 +688,7 @@ public final class PyLibImpl {
                     return null;
                 }
                 try {
-                    return PyObjects.wrap(d);
+                    return JpyJavaApiAccess.wrap(d);
                 } finally {
                     CPython.decRef(d);
                 }
@@ -719,7 +719,7 @@ public final class PyLibImpl {
                 }
                 MemorySegment r = CPython.check((MemorySegment) op.invokeExact(src));
                 try {
-                    return PyObjects.wrap(r);
+                    return JpyJavaApiAccess.wrap(r);
                 } finally {
                     CPython.decRef(r);
                 }
@@ -734,7 +734,7 @@ public final class PyLibImpl {
             try {
                 MemorySegment d = CPython.newDict();
                 try {
-                    return PyObjects.wrap(d);
+                    return JpyJavaApiAccess.wrap(d);
                 } finally {
                     CPython.decRef(d);
                 }
@@ -865,7 +865,7 @@ public final class PyLibImpl {
         try (Gil.Ensured g = gil()) {
             try {
                 MemorySegment o = ptr(pointer);
-                Object wrapped = JObjects.get(o);
+                Object wrapped = JavaObjectRegistry.get(o);
                 if (wrapped != null) {
                     return wrapped;
                 }
@@ -879,7 +879,7 @@ public final class PyLibImpl {
     public static boolean isConvertible(long pointer) {
         try (Gil.Ensured g = gil()) {
             MemorySegment o = ptr(pointer);
-            return o.equals(Py_None) || JObjects.get(o) != null || CPython.isBool(o)
+            return o.equals(Py_None) || JavaObjectRegistry.get(o) != null || CPython.isBool(o)
                     || CPython.isLong(o) || CPython.isFloat(o) || CPython.isStr(o);
         }
     }
@@ -1045,7 +1045,7 @@ public final class PyLibImpl {
                 if (o.equals(Py_None)) {
                     return null;
                 }
-                Object wrapped = JObjects.get(o);
+                Object wrapped = JavaObjectRegistry.get(o);
                 if (wrapped != null) {
                     return (T[]) wrapped;
                 }

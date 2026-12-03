@@ -22,7 +22,7 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  * JType_GetTypeForName, JType_InitSuperType, JType_InitSlots and
  * JType_ResolveType with its Process{Constructors,Methods,Fields} helpers.
  */
-public final class JTypes {
+public final class JavaTypeRegistry {
 
     static final Gil.PyAwareLock LOCK = new Gil.PyAwareLock();
 
@@ -65,7 +65,7 @@ public final class JTypes {
         Class<?> c = PRIMITIVES.get(typeName);
         if (c == null) {
             try {
-                c = Class.forName(typeName.replace('/', '.'), true, JTypes.class.getClassLoader());
+                c = Class.forName(typeName.replace('/', '.'), true, JavaTypeRegistry.class.getClassLoader());
             } catch (Throwable t) {
                 throw CPython.valueError("Java class '" + typeName + "' not found");
             }
@@ -123,7 +123,7 @@ public final class JTypes {
         if (jt.clazz.isPrimitive()) {
             return;
         }
-        MemorySegment jclass = JObjects.wrap(jt.clazz, classType);
+        MemorySegment jclass = JavaObjectRegistry.wrap(jt.clazz, classType);
         try {
             publish(jt, "jclass", jclass);
         } finally {
@@ -170,28 +170,28 @@ public final class JTypes {
         MemorySegment base = jt.superType != null ? jt.superType.pyType : rootType;
         List<long[]> slots = new ArrayList<>();
         slots.add(new long[]{CPython.Py_tp_new, CPython.PyType_GenericNew_ADDR.address()});
-        slots.add(new long[]{CPython.Py_tp_init, Slots.JOBJ_INIT.address()});
-        slots.add(new long[]{CPython.Py_tp_dealloc, Slots.JOBJ_DEALLOC.address()});
-        slots.add(new long[]{CPython.Py_tp_getattro, Slots.JOBJ_GETATTRO.address()});
-        slots.add(new long[]{CPython.Py_tp_setattro, Slots.JOBJ_SETATTRO.address()});
-        slots.add(new long[]{CPython.Py_tp_richcompare, Slots.JOBJ_RICHCOMPARE.address()});
-        slots.add(new long[]{CPython.Py_tp_hash, Slots.JOBJ_HASH.address()});
-        slots.add(new long[]{CPython.Py_tp_repr, Slots.JOBJ_REPR.address()});
-        slots.add(new long[]{CPython.Py_tp_str, Slots.JOBJ_STR.address()});
+        slots.add(new long[]{CPython.Py_tp_init, PyTypeSlotUpcalls.JOBJ_INIT.address()});
+        slots.add(new long[]{CPython.Py_tp_dealloc, PyTypeSlotUpcalls.JOBJ_DEALLOC.address()});
+        slots.add(new long[]{CPython.Py_tp_getattro, PyTypeSlotUpcalls.JOBJ_GETATTRO.address()});
+        slots.add(new long[]{CPython.Py_tp_setattro, PyTypeSlotUpcalls.JOBJ_SETATTRO.address()});
+        slots.add(new long[]{CPython.Py_tp_richcompare, PyTypeSlotUpcalls.JOBJ_RICHCOMPARE.address()});
+        slots.add(new long[]{CPython.Py_tp_hash, PyTypeSlotUpcalls.JOBJ_HASH.address()});
+        slots.add(new long[]{CPython.Py_tp_repr, PyTypeSlotUpcalls.JOBJ_REPR.address()});
+        slots.add(new long[]{CPython.Py_tp_str, PyTypeSlotUpcalls.JOBJ_STR.address()});
         if (jt.componentType != null) {
-            slots.add(new long[]{CPython.Py_sq_length, Slots.JOBJ_SQ_LENGTH.address()});
-            slots.add(new long[]{CPython.Py_sq_item, Slots.JOBJ_SQ_ITEM.address()});
-            slots.add(new long[]{CPython.Py_sq_ass_item, Slots.JOBJ_SQ_ASS_ITEM.address()});
+            slots.add(new long[]{CPython.Py_sq_length, PyTypeSlotUpcalls.JOBJ_SQ_LENGTH.address()});
+            slots.add(new long[]{CPython.Py_sq_item, PyTypeSlotUpcalls.JOBJ_SQ_ITEM.address()});
+            slots.add(new long[]{CPython.Py_sq_ass_item, PyTypeSlotUpcalls.JOBJ_SQ_ASS_ITEM.address()});
             if (jt.componentType.isPrimitive && jt.componentType.clazz != void.class) {
-                slots.add(new long[]{CPython.Py_bf_getbuffer, Slots.ARRAY_GETBUFFER.address()});
-                slots.add(new long[]{CPython.Py_bf_releasebuffer, Slots.ARRAY_RELEASEBUFFER.address()});
+                slots.add(new long[]{CPython.Py_bf_getbuffer, PyTypeSlotUpcalls.ARRAY_GETBUFFER.address()});
+                slots.add(new long[]{CPython.Py_bf_releasebuffer, PyTypeSlotUpcalls.ARRAY_RELEASEBUFFER.address()});
             }
         }
         boolean dotless = jt.name.indexOf('.') < 0;
         if (dotless) {
             slots.add(new long[]{CPython.Py_tp_members, MODULE_PLACEHOLDER_MEMBER.address()});
         }
-        MemorySegment pyType = fromSpec(jt.name, CPython.Py_TPFLAGS_BASETYPE | CPython.Py_TPFLAGS_IMMUTABLETYPE, slots, base, Slots.metaType);
+        MemorySegment pyType = fromSpec(jt.name, CPython.Py_TPFLAGS_BASETYPE | CPython.Py_TPFLAGS_IMMUTABLETYPE, slots, base, PyTypeSlotUpcalls.metaType);
         if (dotless) {
             MemorySegment builtins = CPython.newStr("builtins");
             try {
@@ -315,7 +315,7 @@ public final class JTypes {
             if (!Modifier.isPublic(c.getModifiers())) {
                 continue;
             }
-            Constructor<?> usable = Access.usable(c);
+            Constructor<?> usable = ReflectionAccess.usable(c);
             createParamTypes(c.getParameterTypes());
             OverloadSet.JMethod jm = new OverloadSet.JMethod(usable, jt);
             if (!acceptMethod(jt, jm)) {
@@ -341,7 +341,7 @@ public final class JTypes {
             }
             createParamTypes(m.getParameterTypes());
             getType(m.getReturnType(), false);
-            OverloadSet.JMethod jm = new OverloadSet.JMethod(Access.usable(m), jt);
+            OverloadSet.JMethod jm = new OverloadSet.JMethod(ReflectionAccess.usable(m), jt);
             if (acceptMethod(jt, jm)) {
                 own.computeIfAbsent(m.getName(), n -> new OverloadSet(jt, n)).add(jm);
             }
@@ -386,7 +386,7 @@ public final class JTypes {
 
     /** Creates the jpy.JOverloadedMethod object and stores it in the type's dict. */
     private static void publishOverloads(JavaType jt, OverloadSet os) {
-        MemorySegment py = CPython.allocInstance(Slots.overloadedMethodType);
+        MemorySegment py = CPython.allocInstance(PyTypeSlotUpcalls.overloadedMethodType);
         os.pyObj = py;
         OverloadSet.BY_PYOBJ.put(py.address(), os);
         try {
@@ -411,7 +411,7 @@ public final class JTypes {
             JavaType fieldType = getType(f.getType(), false);
             boolean isStatic = Modifier.isStatic(mod);
             boolean isFinal = Modifier.isFinal(mod);
-            Field usable = Access.usable(f);
+            Field usable = ReflectionAccess.usable(f);
             if (isStatic && isFinal) {
                 Object value;
                 try {
@@ -427,7 +427,7 @@ public final class JTypes {
                 }
             } else if (!isStatic) {
                 JFieldInfo info = new JFieldInfo(jt, usable);
-                MemorySegment py = CPython.allocInstance(Slots.fieldType);
+                MemorySegment py = CPython.allocInstance(PyTypeSlotUpcalls.fieldType);
                 info.pyObj = py;
                 JFieldInfo.BY_PYOBJ.put(py.address(), info);
                 try {
@@ -441,6 +441,6 @@ public final class JTypes {
         }
     }
 
-    private JTypes() {
+    private JavaTypeRegistry() {
     }
 }

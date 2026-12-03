@@ -27,7 +27,7 @@ import java.util.function.Supplier;
 import org.jpy.ffm.Bootstrap;
 import org.jpy.ffm.CPython;
 import org.jpy.ffm.PyLibImpl;
-import org.jpy.ffm.PyObjects;
+import org.jpy.ffm.JpyJavaApiAccess;
 
 import static org.jpy.PyLibConfig.*;
 
@@ -714,7 +714,7 @@ public class PyLib {
         // see documentation in PyLibInitializer for explanation
         PyLibInitializer.pyLibInitialized = true;
         if (DEBUG) System.out.println("org.jpy.PyLib: entered static initializer");
-        PyObjects.install(new PyObjects.Hooks() {
+        JpyJavaApiAccess.install(new JpyJavaApiAccess.Hooks() {
             @Override
             public PyObject newPyObject(long pointer) {
                 return new PyObject(pointer, true);

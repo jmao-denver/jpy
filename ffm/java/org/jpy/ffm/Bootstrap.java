@@ -24,12 +24,12 @@ public final class Bootstrap {
             try {
                 MemorySegment module = MemorySegment.ofAddress(modulePtr);
                 JpyModule.install(module);
-                Slots.createModuleTypes(module);
-                JTypes.objectType = JTypes.getType(Object.class, false);
-                JTypes.classType = JTypes.getType(Class.class, false);
+                PyTypeSlotUpcalls.createModuleTypes(module);
+                JavaTypeRegistry.objectType = JavaTypeRegistry.getType(Object.class, false);
+                JavaTypeRegistry.classType = JavaTypeRegistry.getType(Class.class, false);
                 // Types created before java.lang.Class existed get their jclass attribute now.
-                JTypes.addClassAttribute(JTypes.objectType);
-                JTypes.addClassAttribute(JTypes.classType);
+                JavaTypeRegistry.addClassAttribute(JavaTypeRegistry.objectType);
+                JavaTypeRegistry.addClassAttribute(JavaTypeRegistry.classType);
                 installed = true;
             } catch (CPython.PyErrAlreadySet e) {
                 String msg = describePendingPythonError();
@@ -60,14 +60,14 @@ public final class Bootstrap {
      */
     static void uninstall() {
         installed = false;
-        JTypes.reset();
-        JObjects.reset();
+        JavaTypeRegistry.reset();
+        JavaObjectRegistry.reset();
         OverloadSet.BY_PYOBJ.clear();
         OverloadSet.JMethod.BY_PYOBJ.clear();
         JFieldInfo.BY_PYOBJ.clear();
         ArrayExports.reset();
         JpyModule.reset();
-        Slots.reset();
+        PyTypeSlotUpcalls.reset();
     }
 
     private static String describePendingPythonError() {

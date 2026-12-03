@@ -162,7 +162,7 @@ final class JpyModule {
                 }
                 resolve = CPython.asLong(resolveObj) != 0;
             }
-            JavaType jt = JTypes.getTypeForName(CPython.toJavaString(nameObj), resolve);
+            JavaType jt = JavaTypeRegistry.getTypeForName(CPython.toJavaString(nameObj), resolve);
             CPython.incRef(jt.pyType);
             return jt.pyType;
         } catch (Throwable t) {
@@ -183,9 +183,9 @@ final class JpyModule {
     /** A type argument given as a Java type name or a Java type object (not resolved). */
     private static JavaType typeArg(MemorySegment arg, String errorMessage) {
         if (CPython.isStr(arg)) {
-            return JTypes.getTypeForName(CPython.toJavaString(arg), false);
+            return JavaTypeRegistry.getTypeForName(CPython.toJavaString(arg), false);
         }
-        JavaType jt = JTypes.byPyType(arg.address());
+        JavaType jt = JavaTypeRegistry.byPyType(arg.address());
         if (jt == null) {
             throw CPython.valueError(errorMessage);
         }
@@ -194,7 +194,7 @@ final class JpyModule {
 
     /** JObj_New: wrap with the object's runtime type, resolved. */
     private static MemorySegment wrapRuntime(Object o) {
-        return JObjects.wrap(o, JTypes.getType(o.getClass(), true));
+        return JavaObjectRegistry.wrap(o, JavaTypeRegistry.getType(o.getClass(), true));
     }
 
     /** jpy.cast(obj, type): JPy_cast_internal. */
@@ -204,12 +204,12 @@ final class JpyModule {
             if (a[0].equals(CPython.Py_None)) {
                 return CPython.none();
             }
-            Object o = JObjects.get(a[0]);
+            Object o = JavaObjectRegistry.get(a[0]);
             if (o == null) {
                 throw CPython.valueError("cast: argument 1 (obj) must be a Java object");
             }
             JavaType target = typeArg(a[1], "cast: argument 2 (obj_type) must be a Java type name or Java type object");
-            return target.clazz.isInstance(o) ? JObjects.wrap(o, target) : CPython.none();
+            return target.clazz.isInstance(o) ? JavaObjectRegistry.wrap(o, target) : CPython.none();
         } catch (Throwable t) {
             CPython.setPythonError(t);
             return NULL;
@@ -224,11 +224,11 @@ final class JpyModule {
                 return CPython.none();
             }
             JavaType target = typeArg(a[1], "cast: argument 2 (obj_type) must be a Java type name or Java type object");
-            Object o = JObjects.get(a[0]);
+            Object o = JavaObjectRegistry.get(a[0]);
             if (o != null && target.clazz.isInstance(o)) {
-                return JObjects.wrap(o, target);
+                return JavaObjectRegistry.wrap(o, target);
             }
-            return JObjects.wrap(Convert.toJavaObject(a[0], target.clazz, false), target);
+            return JavaObjectRegistry.wrap(Convert.toJavaObject(a[0], target.clazz, false), target);
         } catch (Throwable t) {
             CPython.setPythonError(t);
             return NULL;
@@ -324,10 +324,10 @@ final class JpyModule {
             }
             // Scoped so a Java holder that outlives the Python wrapper gets an exception, not freed memory.
             java.nio.ByteBuffer bb = buf.scopedData().asByteBuffer().asReadOnlyBuffer();
-            JavaType jt = JTypes.getType(bb.getClass(), true);
-            MemorySegment py = JObjects.newWrapper(bb, jt);
+            JavaType jt = JavaTypeRegistry.getType(bb.getClass(), true);
+            MemorySegment py = JavaObjectRegistry.newWrapper(bb, jt);
             BYTE_BUFFERS.put(py.address(), buf);
-            return JObjects.translate(py, jt);
+            return JavaObjectRegistry.translate(py, jt);
         } catch (Throwable t) {
             CPython.setPythonError(t);
             return NULL;

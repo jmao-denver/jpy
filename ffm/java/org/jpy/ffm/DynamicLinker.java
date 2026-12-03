@@ -15,7 +15,7 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
  * POSIX dlopen/dlclose/dlerror through FFM: the C jpy's 'jdl' library (org_jpy_DL.c) without
  * compiled code. Windows has no dlopen, so every call is a no-op there, as in the C jpy.
  */
-public final class Dl {
+public final class DynamicLinker {
 
     private static final boolean WINDOWS = System.getProperty("os.name").toLowerCase().contains("windows");
     private static final boolean MAC = System.getProperty("os.name").toLowerCase().contains("mac");
@@ -139,6 +139,6 @@ public final class Dl {
         return new RuntimeException(t);
     }
 
-    private Dl() {
+    private DynamicLinker() {
     }
 }

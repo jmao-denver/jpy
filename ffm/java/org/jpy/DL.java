@@ -16,7 +16,7 @@
 
 package org.jpy;
 
-import org.jpy.ffm.Dl;
+import org.jpy.ffm.DynamicLinker;
 
 /**
  * A replacement for {@link System#load(String)} with support for POSIX {@code dlopen} flags.
@@ -60,16 +60,16 @@ public class DL {
      * @return opaque "handle" for the dynamic library.
      */
     public static long dlopen(String filename, int flag) {
-        return Dl.dlopen(filename, (flag & RTLD_LAZY) != 0, (flag & RTLD_NOW) != 0,
+        return DynamicLinker.dlopen(filename, (flag & RTLD_LAZY) != 0, (flag & RTLD_NOW) != 0,
                 (flag & RTLD_LOCAL) != 0, (flag & RTLD_GLOBAL) != 0);
     }
 
     public static int dlclose(long handle) {
-        return Dl.dlclose(handle);
+        return DynamicLinker.dlclose(handle);
     }
 
     public static String dlerror() {
-        return Dl.dlerror();
+        return DynamicLinker.dlerror();
     }
 
     static {

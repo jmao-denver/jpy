@@ -70,7 +70,7 @@ final class OverloadSet {
         /** The Python jpy.JMethod object, created on first use (borrowed; Java keeps it alive). */
         MemorySegment pyObj() {
             if (pyObj == null) {
-                MemorySegment py = CPython.allocInstance(Slots.methodType);
+                MemorySegment py = CPython.allocInstance(PyTypeSlotUpcalls.methodType);
                 BY_PYOBJ.put(py.address(), this);
                 pyObj = py;
             }
@@ -162,7 +162,7 @@ final class OverloadSet {
             }
             OverloadSet superSet = null;
             if (visitSuperClass && current.declaringType.superType != null) {
-                superSet = JTypes.getOverloads(current.declaringType.superType, current.name, true);
+                superSet = JavaTypeRegistry.getOverloads(current.declaringType.superType, current.name, true);
             }
             if (superSet == null) {
                 if (best.method == null) {
@@ -204,7 +204,7 @@ final class OverloadSet {
             }
             MemorySegment self = CPython.tupleGet(args, 0);
             if (self.equals(Py_None)) return 0;
-            if (JObjects.get(self) == null) return 0;
+            if (JavaObjectRegistry.get(self) == null) return 0;
             i0 = 1;
             matchValueSum = matchObject(declaringType.clazz, self);
             if (matchValueSum == 0) return 0;
@@ -263,7 +263,7 @@ final class OverloadSet {
             if (CPython.isStr(pyArg)) return 100;
             return 0;
         }
-        if (paramType == Constants.PY_OBJECT_CLASS) {
+        if (paramType == JpyJavaApiAccess.PY_OBJECT_CLASS) {
             return 10;
         }
         return matchObject(paramType, pyArg);
@@ -275,9 +275,9 @@ final class OverloadSet {
             return 1;
         }
         Class<?> paramComponent = paramType.getComponentType();
-        Object wrapped = JObjects.get(pyArg);
+        Object wrapped = JavaObjectRegistry.get(pyArg);
         if (wrapped != null) {
-            JavaType argType = JObjects.javaTypeOf(pyArg);
+            JavaType argType = JavaObjectRegistry.javaTypeOf(pyArg);
             if (argType != null && argType.clazz == paramType) {
                 return 100;
             }
@@ -388,7 +388,7 @@ final class OverloadSet {
                         : CPython.isBool(item) ? 1 : 0;
             } else if (component == String.class) {
                 matchValue = item.equals(Py_None) ? 1 : CPython.isStr(item) ? 100 : 0;
-            } else if (component == Constants.PY_OBJECT_CLASS) {
+            } else if (component == JpyJavaApiAccess.PY_OBJECT_CLASS) {
                 matchValue = 10;
             } else {
                 matchValue = matchObject(component, item);
@@ -450,7 +450,7 @@ final class OverloadSet {
         Class<?> paramType = m.paramTypes[p];
         Class<?> component = paramType.getComponentType();
         if (component != null && component.isPrimitive() && !pyArg.equals(CPython.Py_None)
-                && JObjects.get(pyArg) == null && CPython.checkBuffer(pyArg)) {
+                && JavaObjectRegistry.get(pyArg) == null && CPython.checkBuffer(pyArg)) {
             return bufferArg(pyArg, component, m.isMutable[p], m.isOutput[p], after);
         }
         return Convert.toJavaArg(pyArg, paramType);
@@ -471,12 +471,12 @@ final class OverloadSet {
         }
         Object array = CPython.newJavaArray(component, (int) itemCount);
         if (!output) {
-            Buffers.copyIn(buf.data(), array, component, (int) itemCount);
+            ArrayCopy.copyIn(buf.data(), array, component, (int) itemCount);
         }
         after.add(() -> {
             try {
                 if (mutable) {
-                    Buffers.copyOut(array, buf.data(), component, (int) itemCount);
+                    ArrayCopy.copyOut(array, buf.data(), component, (int) itemCount);
                 }
             } finally {
                 buf.close();
@@ -520,7 +520,7 @@ final class OverloadSet {
             Object[] jargs = javaArgs(m, args, isVarArgsArray, after);
             Object target = null;
             if (!m.isStatic) {
-                target = JObjects.get(CPython.tupleGet(args, 0));
+                target = JavaObjectRegistry.get(CPython.tupleGet(args, 0));
             }
             Object result;
             try (Gil.Released r = Gil.release()) {
@@ -548,7 +548,7 @@ final class OverloadSet {
             return null;
         }
         MemorySegment pyArg = CPython.tupleGet(args, index + (m.isStatic ? 0 : 1));
-        if (JObjects.get(pyArg) != null || CPython.checkBuffer(pyArg)) {
+        if (JavaObjectRegistry.get(pyArg) != null || CPython.checkBuffer(pyArg)) {
             CPython.incRef(pyArg);
             return pyArg;
         }
