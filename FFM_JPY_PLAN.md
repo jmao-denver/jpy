@@ -307,25 +307,34 @@ application's FFM jar wins over the bundled one, nothing checks that it matches
 the wheel's `jpy.py`. C jpy has no such check either; a mismatch there fails
 later with a missing JNI method.
 
-If jpy ships both backends in one wheel, the 3.x C `PyLib` must load the C
-`jpy.so` when `jpy.jpyLib` names the FFM `jpy.py`. Java-first, `jpy.jpyLib`
-comes from `jpyconfig.properties`, which `python -m jpyutil` writes after the
-backend shim picked FFM (JDK 25+, Python 3.12+). Without the fix, a C jar
-then calls `System.load` on a `.py` file and fails with
-`UnsatisfiedLinkError` (`src/main/java/org/jpy/PyLib.java:532-539`). Fix: on
-a `.py` path, load `jpy.so` from the sibling `_jpy_backends/jni/` folder. The jar
-on the class path decides the backend, and Python follows it.
+**Two-backend wheel: prototyped 2026-12-04 in `ffm/dual/`, not yet in CI.**
+Results and gaps are in `FFM_DUAL_DEPLOYMENT_RESEARCH.md` §7. A per-CPython
+wheel holds `jpy.py` and `jdl.py` stand-ins, a `jpyutil.py` with the backend
+switch, `_jpy_select.py`, and the real modules in `_jpy_backends/jni/` (C
+extension modules and C jar) and `_jpy_backends/ffm/` (FFM `jpy.py` and jar).
+`ffm/dual/package.py` builds it.
 
-With both backends in one wheel, users pick one through `jpyutil`:
-`jpyutil.init_jvm(..., backend='jni' | 'ffm' | 'auto')`, default `'auto'`, and
-`python -m jpyutil --backend jni` for Java-first config files. The `backend=`
-argument wins over `JPY_BACKEND`, which wins over the auto rule. `JPY_BACKEND`
-stays for scripts and Docker. The `jpyutil` shim therefore cannot pick on
-import: it stays a small real module, `init_jvm` makes the choice and hands the
-call to the chosen backend's `jpyutil`, and other names are forwarded on first
-use through a module-level `__getattr__`. If `jpy` was already imported with
-another backend, `init_jvm(backend=...)` raises instead of switching. The
-prototype shim from the research doc is gone and must be rewritten.
+- **The jar decides, Python follows.** Java-first, `jpy.jpyLib` and
+  `jpy.jdlLib` come from `jpyconfig.properties`, which `python -m jpyutil`
+  writes for whichever backend it picked. Both `PyLib`s and the C `DL` pass
+  the path through `org.jpy.BackendPaths.resolve`, which maps a stand-in or
+  the other backend's file to the jar's own backend's file. Without it, a C
+  jar given the FFM `jpy.py` calls `System.load` on a `.py` file and fails
+  with `UnsatisfiedLinkError` (`src/main/java/org/jpy/PyLib.java:532-539`).
+- **Switch:** `jpyutil.init_jvm(..., backend='jni' | 'ffm' | 'auto')` and
+  `write_config_files(..., backend=...)`, default None, meaning `JPY_BACKEND`,
+  else `'auto'`. `python -m jpyutil --backend jni` for config files. Auto
+  picks `ffm` when it is installed and the JDK is 25 or newer (from the JDK's
+  `release` file) or no `jni` backend is installed, else `jni`. Forcing
+  `ffm` on an older JDK raises a clear error. Once `jpy` is loaded,
+  asking for the other backend raises.
+- **One `jpyutil`, no `jpyutil` stand-in.** The C and FFM `jpyutil.py` differ
+  only in the `initPyLib` arguments, so the wheel ships one `jpyutil.py` that
+  branches on the backend. Nothing is forwarded through `__getattr__`. In the
+  prototype it is a copy (`ffm/dual/jpyutil.py`); the real change goes into
+  the repository's `jpyutil.py`.
+- **Open:** the auto rule ignores free-threading, because C jpy ships
+  free-threaded wheels. The research doc's rule preferred FFM there.
 
 **C line after the FFM jpy ships (proposed, to confirm).** The C line gets bug
 fixes when reported and a port to each new CPython, but no new features. New

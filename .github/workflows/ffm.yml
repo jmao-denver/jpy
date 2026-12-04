@@ -44,6 +44,45 @@ jobs:
             **/hs_err_pid*.log
           if-no-files-found: ignore
 
+  # A jpy wheel that carries both backends (ffm/dual): built from this commit, installed, then checked
+  # with JDK 21 and 25. Python 3.11 has the JNI backend only.
+  dual-backend:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }} / two-backend wheel
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ 'ubuntu-latest', 'ubuntu-24.04-arm', 'windows-latest', 'macos-latest' ]
+        python: [ '3.11', '3.12', '3.15' ]
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: |
+            21
+            25
+
+      - run: python -m pip install numpy setuptools wheel
+
+      - name: Build, install and check (ffm/dual/ci.py)
+        run: python ffm/dual/ci.py
+
+      - name: Upload logs
+        uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: dual-logs-${{ matrix.os }}-${{ matrix.python }}
+          path: |
+            ffm/build/suite/*.log
+            **/hs_err_pid*.log
+          if-no-files-found: ignore
+
   # Ubuntu's own python3 has libpython built into the executable. Python-first finds the Python API
   # in the running process (ffm/DESIGN.md §5). Java-first needs a libpython file, so JUnit is skipped.
   static-python:

@@ -369,3 +369,64 @@ Not covered: Linux and Windows, Deephaven itself running on the dispatcher
 `jpy` 2.x wheel installed next to the dispatcher (its top-level `.so` would
 shadow the shim; the dispatcher's metadata should conflict with it, which it
 does when both are named `jpy`), and the multi-release jar.
+
+## 7. Second prototype, in the branch (2026-12-04)
+
+The §6 prototype is gone. This one is in `ffm/dual/`, built from this branch:
+the C jar from `mvn package` (`target/jpy-2.3.0-SNAPSHOT.jar`), the C modules
+from `python setup.py build_ext` (3.11 and 3.12), and the FFM classes from
+`ffm/build.sh`. `ffm/dual/package.py` makes one wheel per CPython, for
+example `jpy-3.0.0.dev0-cp312-cp312-macosx_11_0_arm64.whl`, installed with uv
+into fresh venvs. macOS arm64, Temurin JDK 21.0.11 and 25.0.3.
+
+Changes from §2 and §6:
+
+- The backend names are `jni` and `ffm`, and the folders `_jpy_backends/jni/`
+  and `_jpy_backends/ffm/`.
+- One `jpyutil.py` with a `backend=` argument replaces the `jpyutil` shim.
+  The C and FFM `jpyutil.py` differ only in the `initPyLib` arguments.
+- The choice happens in `jpyutil.init_jvm` or `write_config_files`, or on the
+  first `import jpy`, not on `import jpyutil`.
+- Both jars map `jpy.jpyLib` and `jpy.jdlLib` to their own backend
+  (`org.jpy.BackendPaths`). So Java-first no longer needs `JPY_BACKEND` to
+  match the jar: §5's gap for old Deephaven releases on JDK 25 closes once
+  they use a 3.x jar.
+- The auto rule no longer prefers FFM on free-threaded Python. Open question.
+
+Python-first (`ffm/dual/experiment.sh`, which runs `ffm/dual/pyfirst.py`):
+
+```
+3.12 JDK25 auto                    backend ffm  jpy -> _jpy_backends/ffm/jpy.py                  5  java 25.0.3
+3.12 JDK21 auto                    backend jni  jpy -> _jpy_backends/jni/jpy.cpython-312-darwin.so  5  java 21.0.11
+3.12 JDK25 backend='jni'           backend jni  jpy -> _jpy_backends/jni/jpy.cpython-312-darwin.so  5  java 25.0.3
+3.12 JDK25 JPY_BACKEND=jni         backend jni  jpy -> _jpy_backends/jni/jpy.cpython-312-darwin.so  5  java 25.0.3
+3.12 JDK21 backend='ffm'           ERROR ImportError: jpy: the 'ffm' backend needs JDK 25 or newer; this JDK is 21
+3.12 JDK25 import jpy, then jni    ERROR RuntimeError: jpy: the 'ffm' backend is already in use in this process; the 'jni' backend cannot be loaded as well
+3.12 JDK25 import jpy, then auto   backend ffm  jpy -> _jpy_backends/ffm/jpy.py                  5  java 25.0.3
+3.12 JDK25 backend='bogus'         ERROR ValueError: jpy: unknown backend 'bogus'; use 'jni', 'ffm' or 'auto'
+3.11 JDK25 auto                    backend jni  jpy -> _jpy_backends/jni/jpy.cpython-311-darwin.so  5  java 25.0.3
+3.11 JDK25 backend='ffm'           ERROR ImportError: jpy: the 'ffm' backend is not installed for Python 3.11
+```
+
+Java-first (`ffm/dual/JavaFirst.java`, one jar on the class path, config
+written by `python -m jpyutil` on JDK 25, run on JDK 25):
+
+```
+C jar, config auto (JDK25)         config jpyLib _jpy_backends/ffm/jpy.py                    python jpy _jpy_backends/jni/jpy.cpython-312-darwin.so  -> 5
+C jar, config --backend jni        config jpyLib _jpy_backends/jni/jpy.cpython-312-darwin.so python jpy _jpy_backends/jni/jpy.cpython-312-darwin.so  -> 5
+FFM jar, config auto (JDK25)       config jpyLib _jpy_backends/ffm/jpy.py                    python jpy _jpy_backends/ffm/jpy.py  -> 5
+FFM jar, config --backend jni      config jpyLib _jpy_backends/jni/jpy.cpython-312-darwin.so python jpy _jpy_backends/ffm/jpy.py  -> 5
+```
+
+jpy's own Python suite through the installed wheel (`ffm/dual/suite.sh`, the 22
+files `setup.py` runs): 154/154 in each of 3.12 JDK 25 `jni`, 3.12 JDK 25
+`ffm`, 3.12 JDK 21 auto (picked `jni`) and 3.11 JDK 25 auto (picked `jni`).
+The FFM JUnit tests (`ffm/junit.sh`, 3.12) still pass 81/81 after the
+`PyLib` change. The C JUnit tests (`mvn test`, JDK 25, through the installed
+wheel with a config that names `_jpy_backends/ffm/jpy.py` and `jdl.py`) pass
+80 of 81 with `LifeCycleTest` skipped, as in jpy's own CI. So the C jar mapped
+both paths to its own modules.
+
+Not covered: Linux and Windows, free-threaded and 3.13+ builds of the wheel,
+Deephaven, CI, a `py3-none-any` FFM-only
+wheel next to these, and upgrading from an installed C jpy 2.x wheel.

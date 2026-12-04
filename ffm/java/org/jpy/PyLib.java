@@ -654,7 +654,7 @@ public class PyLib {
                 dllFilePath = getProperty(JPY_LIB_KEY, true);
             }
             if (dllFilePath != null) {
-                dllFilePath = new File(dllFilePath).getAbsolutePath();
+                dllFilePath = new File(BackendPaths.resolve(dllFilePath, BackendPaths.FFM, "jpy")).getAbsolutePath();
             }
             dllProblem = null;
             dllLoaded = true;
