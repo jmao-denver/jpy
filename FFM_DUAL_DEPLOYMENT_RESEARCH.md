@@ -84,11 +84,11 @@ install, but they overwrite each other's files (above).
 and so on ([PEP 508](https://peps.python.org/pep-0508/#environment-markers)).
 They say nothing about the JVM, so the JVM version cannot select a dist. No
 standard marker covers free-threading either. PEP 780 proposes one
-([PEP 780](https://peps.python.org/pep-0780/)); its status is unverified. That
-matters because C jpy has no free-threaded wheels. Only cp39-cp314 wheels showed
-up in the local uv cache; whether PyPI has `cp313t` wheels is unverified. A
-dependency `jpy-c; python_version >= "3.12"` would then fail to resolve, or try
-an sdist build, on 3.13t.
+([PEP 780](https://peps.python.org/pep-0780/)); its status is unverified. C jpy
+does build free-threaded wheels: 3.13t, 3.14t and, since 2.2.0, 3.15t
+(`.github/workflows/build.yml`, `RELEASE.md`). So wheel tags alone give a
+free-threaded Python the C backend, and only a Python that C jpy does not build
+for yet falls back to the FFM-only `py3-none-any` wheel.
 
 **Wheel tags do the Python split for free.** One `jpy` release can hold
 per-CPython wheels (both backends inside) plus one `py3-none-any` wheel (FFM

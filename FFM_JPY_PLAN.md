@@ -302,4 +302,37 @@ All nine are done; see Status.
 None open. Static Python, Python-first was decided on 2026-10-05: supported.
 
 Next: run Deephaven's Python test suite on both jpys and compare, and fix the
-vectorized UDF regression.
+vectorized UDF regression. Add a version check at `Bootstrap.install`: when an
+application's FFM jar wins over the bundled one, nothing checks that it matches
+the wheel's `jpy.py`. C jpy has no such check either; a mismatch there fails
+later with a missing JNI method.
+
+If jpy ships both backends in one wheel, the 3.x C `PyLib` must load the C
+`jpy.so` when `jpy.jpyLib` names the FFM `jpy.py`. Java-first, `jpy.jpyLib`
+comes from `jpyconfig.properties`, which `python -m jpyutil` writes after the
+backend shim picked FFM (JDK 25+, Python 3.12+). Without the fix, a C jar
+then calls `System.load` on a `.py` file and fails with
+`UnsatisfiedLinkError` (`src/main/java/org/jpy/PyLib.java:532-539`). Fix: on
+a `.py` path, load `jpy.so` from the sibling `_jpy_backends/c/` folder. The jar
+on the class path decides the backend, and Python follows it.
+
+With both backends in one wheel, users pick one through `jpyutil`:
+`jpyutil.init_jvm(..., backend='c' | 'ffm' | 'auto')`, default `'auto'`, and
+`python -m jpyutil --backend c` for Java-first config files. The `backend=`
+argument wins over `JPY_BACKEND`, which wins over the auto rule. `JPY_BACKEND`
+stays for scripts and Docker. The `jpyutil` shim therefore cannot pick on
+import: it stays a small real module, `init_jvm` makes the choice and hands the
+call to the chosen backend's `jpyutil`, and other names are forwarded on first
+use through a module-level `__getattr__`. If `jpy` was already imported with
+another backend, `init_jvm(backend=...)` raises instead of switching. The
+prototype shim from the research doc is gone and must be rewritten.
+
+**C line after the FFM jpy ships (proposed, to confirm).** The C line gets bug
+fixes when reported and a port to each new CPython, but no new features. New
+features go to FFM only. Without the ports, a user on a new CPython and a JDK
+below 25 has no working jpy: FFM needs JDK 25, and C would not build. A port is
+small, about once a year: the 3.15 port (`14c1576`) was about 40 lines of C
+plus CI changes. The C line ends when Deephaven and other known users, such as
+ESA SNAP, make JDK 25 their floor and run Python 3.12 or newer. The end date
+follows Java, not Python. After that, a new major version drops the C backend,
+and `backend='c'` and `JPY_BACKEND=c` raise a clear error.

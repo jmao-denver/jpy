@@ -10,8 +10,8 @@ jobs:
   jars:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '11'
@@ -24,10 +24,10 @@ jobs:
   sdist:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
       # TODO: sdist shouldn't need java
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         id: setup-java
         with:
           distribution: 'temurin'
@@ -55,6 +55,8 @@ jobs:
           - { machine: 'ubuntu-22.04-arm', python: '3.13t',  java: '11', cmd: '.github/env/Linux/bdist-wheel.sh' }
           - { machine: 'ubuntu-22.04', python: '3.14t', java: '11',cmd: '.github/env/Linux/bdist-wheel.sh' }
           - { machine: 'ubuntu-22.04-arm', python: '3.14t', java: '11', cmd: '.github/env/Linux/bdist-wheel.sh' }
+          - { machine: 'ubuntu-22.04', python: '3.15t', java: '11', cmd: '.github/env/Linux/bdist-wheel.sh' }
+          - { machine: 'ubuntu-22.04-arm', python: '3.15t', java: '11', cmd: '.github/env/Linux/bdist-wheel.sh' }
 
           - { machine: 'windows-2022', python: '3.9', java: '11',  cmd: '.\.github\env\Windows\bdist-wheel.ps1' }
           - { machine: 'windows-2022', python: '3.10', java: '11', cmd: '.\.github\env\Windows\bdist-wheel.ps1' }
@@ -64,6 +66,8 @@ jobs:
           - { machine: 'windows-2022', python: '3.13t', java: '11', cmd: '.\.github\env\Windows\bdist-wheel.ps1' }
           - { machine: 'windows-2022', python: '3.14', java: '11', cmd: '.\.github\env\Windows\bdist-wheel.ps1' }
           - { machine: 'windows-2022', python: '3.14t', java: '11', cmd: '.\.github\env\Windows\bdist-wheel.ps1' }
+          - { machine: 'windows-2022', python: '3.15', java: '11', cmd: '.\.github\env\Windows\bdist-wheel.ps1' }
+          - { machine: 'windows-2022', python: '3.15t', java: '11', cmd: '.\.github\env\Windows\bdist-wheel.ps1' }
 
           - { machine: 'macos-14', python: '3.11', java: '11', cmd: '.github/env/macOS/bdist-wheel.sh' }
           - { machine: 'macos-14', python: '3.12', java: '11', cmd: '.github/env/macOS/bdist-wheel.sh' }
@@ -71,16 +75,18 @@ jobs:
           - { machine: 'macos-14', python: '3.13t', java: '11', cmd: '.github/env/macOS/bdist-wheel.sh' }
           - { machine: 'macos-14', python: '3.14', java: '11', cmd: '.github/env/macOS/bdist-wheel.sh' }
           - { machine: 'macos-14', python: '3.14t', java: '11', cmd: '.github/env/macOS/bdist-wheel.sh' }
+          - { machine: 'macos-14', python: '3.15', java: '11', cmd: '.github/env/macOS/bdist-wheel.sh' }
+          - { machine: 'macos-14', python: '3.15t', java: '11', cmd: '.github/env/macOS/bdist-wheel.sh' }
 
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.info.python }}
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         id: setup-java
         with:
           distribution: 'temurin'
@@ -118,13 +124,13 @@ jobs:
           - { machine: 'macos-14', python: '3.10', cmd: '.github/env/macOS/bdist-wheel.sh' }
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.info.python }}
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         id: setup-java
         with:
           distribution: 'temurin'
@@ -143,7 +149,7 @@ jobs:
   bdist-wheel-linux-arm64:
     runs-on: 'ubuntu-24.04-arm'
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -154,7 +160,7 @@ jobs:
       - run: mkdir /tmp/dist
 
       - name: Bake
-        uses: docker/bake-action@v7.2.0
+        uses: docker/bake-action@v7.4.0
         env:
           DOCKER_BUILD_RECORD_UPLOAD: false
         with:
@@ -172,7 +178,7 @@ jobs:
   bdist-wheel-linux-amd64:
     runs-on: 'ubuntu-24.04'
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -183,7 +189,7 @@ jobs:
       - run: mkdir /tmp/dist
 
       - name: Bake
-        uses: docker/bake-action@v7.2.0
+        uses: docker/bake-action@v7.4.0
         env:
           DOCKER_BUILD_RECORD_UPLOAD: false
         with:
@@ -202,7 +208,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: ['sdist', 'bdist-wheel', 'bdist-wheel-universal2-hack', 'bdist-wheel-linux-amd64', 'bdist-wheel-linux-arm64']
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: download-artifacts
@@ -232,8 +238,8 @@ jobs:
     if: ${{ startsWith(github.ref, 'refs/heads/release/v') }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '11'
@@ -242,8 +248,14 @@ jobs:
           server-password: MAVEN_PASSWORD
           gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
           gpg-passphrase: GPG_PASSPHRASE
+      # Maven 3.10 (on ubuntu-24.04 since image 20261012) leaves maven-metadata-local.xml in the
+      # central-publishing bundle. Central then rejects the deployment with "Bundle has content that
+      # does NOT have a .pom file". Pin Maven 3.9.16 until
+      # https://github.com/mavenplugins/central-publishing-maven-plugin/issues/79 is fixed.
+      - name: Pin Maven 3.9.16
+        run: mvn --batch-mode -N org.apache.maven.plugins:maven-wrapper-plugin:3.3.4:wrapper -Dmaven=3.9.16
       - name: Publish package
-        run: mvn --batch-mode deploy -Pjpy-maven-deploy -DskipTests
+        run: ./mvnw --batch-mode deploy -Pjpy-maven-deploy -DskipTests
         env:
           MAVEN_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
           MAVEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN }}

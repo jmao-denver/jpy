@@ -55,7 +55,8 @@ public final class Bootstrap {
 
     /**
      * Before Py_Finalize: forgets every Python object the bridge knows, so a restarted interpreter
-     * starts from a clean bridge (the C jpy's JPy_free). Nothing is decRef'd: finalization frees it.
+     * starts from a clean bridge (the C jpy's JPy_free). Nothing is decRef'd, so the references the
+     * bridge held leak, as in the C jpy. Py_Finalize does not free objects that still have references.
      * The GIL must be held.
      */
     static void uninstall() {
