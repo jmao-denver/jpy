@@ -10,6 +10,11 @@ JUNIT_JAR="${JUNIT_JAR:-$HOME/.m2/repository/junit/junit/4.13.2/junit-4.13.2.jar
 HAMCREST_JAR="${HAMCREST_JAR:-$HOME/.m2/repository/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar}"
 
 PYTHON_LIB="$(PYTHONPATH="$PWD/ffm/python" "$PYTHON" -c 'import jpy; print(jpy._libpython_path())')"
+# uv's macOS 3.15 builds put libpython inside the python executable but still ship the shared
+# library in lib/. Java-first cannot use the copy inside the executable, so use that file instead.
+if [[ "$PYTHON_LIB" == process ]]; then
+    PYTHON_LIB="$("$PYTHON" -c 'import os, sys, sysconfig; p = os.path.join(sys.base_prefix, "lib", sysconfig.get_config_var("LDLIBRARY") or ""); print(p if os.path.isfile(p) else "process")')"
+fi
 # An embedded interpreter finds its standard library from PYTHONHOME, not from a python executable.
 export PYTHONHOME="${PYTHONHOME:-$("$PYTHON" -c 'import sys; print(sys.base_prefix)')}"
 

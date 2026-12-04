@@ -11,8 +11,10 @@ for tag py in \
     3.12 cpython-3.12.12-macos-aarch64-none/bin/python3.12 \
     3.13 cpython-3.13.11-macos-aarch64-none/bin/python3.13 \
     3.14 cpython-3.14.2-macos-aarch64-none/bin/python3.14 \
+    3.15 cpython-3.15.0-macos-aarch64-none/bin/python3.15 \
     3.13t cpython-3.13.9+freethreaded-macos-aarch64-none/bin/python3.13t \
-    3.14t cpython-3.14.0+freethreaded-macos-aarch64-none/bin/python3.14t
+    3.14t cpython-3.14.0+freethreaded-macos-aarch64-none/bin/python3.14t \
+    3.15t cpython-3.15.0+freethreaded-macos-aarch64-none/bin/python3.15t
 do
     [[ -x $UV/$py ]] || { echo "$tag: not installed"; continue; }
     v=$VENVS/$tag
