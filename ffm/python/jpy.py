@@ -208,7 +208,7 @@ _BRIDGE_CLASS = 'org/jpy/ffm/Bootstrap.class'
 
 
 def _jpy_kind(entry):
-    """'ffm' for an FFM jpy jar or class directory, 'c' for a C jpy one, None for anything else."""
+    """'ffm' for an FFM jpy jar or class directory, 'jni' for a C jpy one, None for anything else."""
     if _os.path.isdir(entry):
         def has(name):
             return _os.path.isfile(_os.path.join(entry, *name.split('/')))
@@ -226,7 +226,7 @@ def _jpy_kind(entry):
         return None
     if not has(_PYLIB_CLASS):
         return None
-    return 'ffm' if has(_BRIDGE_CLASS) else 'c'
+    return 'ffm' if has(_BRIDGE_CLASS) else 'jni'
 
 
 def _caller_has_ffm_jar(classpath):

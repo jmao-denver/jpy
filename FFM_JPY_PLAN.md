@@ -313,12 +313,12 @@ comes from `jpyconfig.properties`, which `python -m jpyutil` writes after the
 backend shim picked FFM (JDK 25+, Python 3.12+). Without the fix, a C jar
 then calls `System.load` on a `.py` file and fails with
 `UnsatisfiedLinkError` (`src/main/java/org/jpy/PyLib.java:532-539`). Fix: on
-a `.py` path, load `jpy.so` from the sibling `_jpy_backends/c/` folder. The jar
+a `.py` path, load `jpy.so` from the sibling `_jpy_backends/jni/` folder. The jar
 on the class path decides the backend, and Python follows it.
 
 With both backends in one wheel, users pick one through `jpyutil`:
-`jpyutil.init_jvm(..., backend='c' | 'ffm' | 'auto')`, default `'auto'`, and
-`python -m jpyutil --backend c` for Java-first config files. The `backend=`
+`jpyutil.init_jvm(..., backend='jni' | 'ffm' | 'auto')`, default `'auto'`, and
+`python -m jpyutil --backend jni` for Java-first config files. The `backend=`
 argument wins over `JPY_BACKEND`, which wins over the auto rule. `JPY_BACKEND`
 stays for scripts and Docker. The `jpyutil` shim therefore cannot pick on
 import: it stays a small real module, `init_jvm` makes the choice and hands the
@@ -335,4 +335,4 @@ small, about once a year: the 3.15 port (`14c1576`) was about 40 lines of C
 plus CI changes. The C line ends when Deephaven and other known users, such as
 ESA SNAP, make JDK 25 their floor and run Python 3.12 or newer. The end date
 follows Java, not Python. After that, a new major version drops the C backend,
-and `backend='c'` and `JPY_BACKEND=c` raise a clear error.
+and `backend='jni'` and `JPY_BACKEND=jni` raise a clear error.

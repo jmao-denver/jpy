@@ -114,7 +114,7 @@ from one wheel for the whole version.
 
 - (a) **`jpy` dispatcher + backends in subdirectories** (prototyped). Put
   `jpy.py`, `jpyutil.py`, `jdl.py` shims and `_jpy_select.py` at the top level.
-  Put unchanged backends in `_jpy_backends/c/` (the C wheel's `jpy.so`,
+  Put unchanged backends in `_jpy_backends/jni/` (the C wheel's `jpy.so`,
   `jdl.so`, `jpyutil.py`) and `_jpy_backends/ffm/` (`jpy.py`, `jpyutil.py`,
   `jdl.py`, `jpy-ffm.jar`). On the first import of any of the three names, the
   shim picks a backend, inserts its directory at `sys.path[0]`, and swaps itself
@@ -220,11 +220,11 @@ Python side guessing differently from the jar.
 | Python version | `sys.version_info`, `sysconfig.get_config_var('Py_GIL_DISABLED')`, known at once | Not known to the shell. Must run the configured Python: `deephaven.python.name`, else `$VIRTUAL_ENV/bin/python`, else `python3` (`JpyConfigFromSubprocess.java:21-44`). The system property is hard to read from shell, because it sits inside `JAVA_OPTS`/`START_OPTS`. |
 | JDK version | `java_home` argument or `JAVA_HOME` (`start_jvm.py:88`); read `<java_home>/release` (`JAVA_VERSION="25.0.3"`), no subprocess | `$JAVA_HOME/release`, or `java -version` if only `java` on `PATH` |
 | Fixed at | first `import jpyutil`/`jpy`, inside `deephaven_internal.jvm.init_jvm` (`py/server/deephaven_internal/jvm/__init__.py:62-77`) | `exec java` (class path); the Python side follows `JPY_BACKEND` |
-| Overrides | `JPY_BACKEND=c\|ffm` | `JPY_BACKEND=c\|ffm`, exported to the JVM and so to `introspect.py` and the embedded Python |
+| Overrides | `JPY_BACKEND=jni\|ffm` | `JPY_BACKEND=jni\|ffm`, exported to the JVM and so to `introspect.py` and the embedded Python |
 
 **Rule (prototype `choose()` in `dual/shim/_jpy_select.py`):**
 
-1. `JPY_BACKEND=c` or `ffm` wins.
+1. `JPY_BACKEND=jni` or `ffm` wins.
 2. Use FFM if CPython >= 3.12 and the FFM backend is installed and one of these
    holds: the JDK is >= 25, or the Python is free-threaded, or no C backend is
    installed (for example Python 3.15 before C wheels exist).
@@ -271,7 +271,7 @@ and `deephaven-server-docker/contexts/server-base/requirements.txt:7`
 
 | | A. Two builds/images | B. Dual-backend `jpy` 3.x + launcher selection | C. B plus a hybrid multi-release jar |
 |---|---|---|---|
-| jpy work | none beyond FFM; FFM wheel under its own dist name | per-CPython wheels that also carry the C build in `_jpy_backends/c`; `py3-none-any` FFM wheel; shims + selector (~80 lines, prototyped) | B plus a `PyLib`/`DL` that dispatch JNI vs FFM, a multi-release jar build, both CI matrices on one artifact |
+| jpy work | none beyond FFM; FFM wheel under its own dist name | per-CPython wheels that also carry the C build in `_jpy_backends/jni`; `py3-none-any` FFM wheel; shims + selector (~80 lines, prototyped) | B plus a `PyLib`/`DL` that dispatch JNI vs FFM, a multi-release jar build, both CI matrices on one artifact |
 | Deephaven work | second server tarball, second image tag, second embedded-server wheel or extra, release + test matrix x2 | start script picks jar + vmoptions + exports `JPY_BACKEND`; `start_jvm` picks before `jpyutil`; `JpyInit` passes `JPY_BACKEND` to the subprocess; Gradle ships two jars outside the generated class path; requirements `jpy>=3` | `start_jvm`/`JpyInit` changes only; jar ships as today |
 | User experience | must pick the right artifact; wrong pick fails at start | one artifact; auto with `JPY_BACKEND` override | one artifact; auto |
 | Risk | low code risk, high support cost; dist naming still needed | moderate: shell logic in the start script; shims must stay small | higher: multi-release jars in shading/IDEs/javac untested; C and FFM release cadences tied together |
@@ -286,7 +286,7 @@ name, or Deephaven pins `jpy<3` and users switch by hand.
 
 The plan's "dual-track release" decision (`FFM_JPY_PLAN.md:28`) still holds
 under B. The JNI line stays maintained, and its C build goes into the
-`_jpy_backends/c` part of the 3.x cp wheels.
+`_jpy_backends/jni` part of the 3.x cp wheels.
 
 **Recommendation: B.** It keeps the selection in one place on each side, Python
 by `_jpy_select` and Java by the start script plus `JpyInit`. The prototype
@@ -311,6 +311,10 @@ touched. Inputs: the C jpy 2.1.0 cp311/cp312 wheels from the uv cache, the
 FFM wheel and jar from `ffm/build/dist`, the C jar
 `~/.gradle/caches/.../org.jpyconsortium/jpy/2.1.0/.../jpy-2.1.0.jar`, and JDKs
 21.0.11 and 25.0.3 (Temurin, sdkman).
+
+The prototype named the C backend `c`, as a `JPY_BACKEND` value and as the
+`_jpy_backends/c` folder. The plan now uses `jni` for both. The commands and
+outputs below are kept as they were recorded.
 
 Commands:
 
