@@ -1,7 +1,8 @@
 """
 Builds a two-backend jpy wheel for the Python running this script, installs it into that Python, and
 checks it on macOS, Linux and Windows: which backend each setting picks, jpy's own Python test files
-through the installed wheel on each backend, and Java starting Python from either jar.
+through the installed wheel on each backend, that Python introspection shows the same on both
+backends (ffm/tests/introspection_probe.py, same JDK), and Java starting Python from either jar.
 The portable form of ffm/dual/experiment.sh and suite.sh.
 
 Usage: python ffm/dual/ci.py
@@ -11,6 +12,7 @@ and JDK25_HOME, else in setup-java's JAVA_HOME_<feature>_<arch>.
 Installs the wheel into this Python, so run it in a throwaway environment. Exit code 0 only if every
 check passed.
 """
+import difflib
 import glob
 import os
 import shutil
@@ -23,6 +25,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DUAL = os.path.join(ROOT, 'ffm', 'dual')
 sys.path.insert(0, os.path.join(ROOT, 'ffm'))
 import suite  # noqa: E402  (ffm/suite.py: runs one test file and parses its counts)
+
+sys.path.insert(0, os.path.join(ROOT, 'ffm', 'tests'))
+import introspection_probe  # noqa: E402  (only its normalize(); importing it starts no JVM)
 
 HAS_FFM = sys.version_info >= (3, 12)
 WORK = tempfile.mkdtemp(prefix='jpy-dual-')
@@ -55,7 +60,7 @@ def run(cmd: list[str], env: Optional[dict[str, str]] = None, cwd: str = ROOT) -
 
 
 def build(jdk11: str, jdk25: str) -> str:
-    """The C jar and modules (JDK 11), the FFM classes (JDK 25), then the wheel. Returns its path."""
+    """The JNI jar and extension modules (JDK 11), the FFM classes (JDK 25), then the wheel. Returns its path."""
     c_env = dict(os.environ, JAVA_HOME=jdk11)
     steps = [
         (['mvn', '-B', '-q', 'clean', 'package', '-DskipTests'], c_env),
@@ -127,6 +132,31 @@ def suites(jdk21: str, jdk25: str) -> None:
         record(title, ok, '')
 
 
+def introspection(jdk25: str) -> None:
+    """
+    The same introspection facts on both backends, on the same JDK, apart from the differences
+    introspection_probe.KNOWN lists. Overload order is compared too: both backends list overloads in
+    Class.getMethods() order, which a JDK update can change, so a stored reference would go stale.
+    """
+    if not HAS_FFM:
+        return
+    probe = os.path.join(ROOT, 'ffm', 'tests', 'introspection_probe.py')
+    facts = {}
+    for backend in ('jni', 'ffm'):
+        proc = run([sys.executable, probe, os.path.join(ROOT, 'target', 'classes')],
+                   clean_env(JAVA_HOME=jdk25, JPY_BACKEND=backend), cwd=WORK)
+        lines = [ln for ln in proc.stdout.splitlines() if ' = ' in ln]
+        if proc.returncode != 0 or not lines:
+            record('introspection probe, ' + backend, False, (proc.stdout + proc.stderr).strip()[-400:])
+            return
+        facts[backend] = introspection_probe.normalize(lines)
+    diff = list(difflib.unified_diff(facts['jni'], facts['ffm'], 'jni', 'ffm', lineterm='', n=0))
+    if diff:
+        print('\n'.join(diff[:80]), flush=True)
+    record('introspection, jni vs ffm, JDK 25', not diff,
+           '%d facts' % len(facts['jni']) if not diff else '%d differing lines' % (len(diff) - 2))
+
+
 def java_first(jdk25: str) -> None:
     """Java starts Python from either jar, with a config that python -m jpyutil wrote on JDK 25."""
     cfg_dir = os.path.join(WORK, 'cfg')
@@ -139,9 +169,9 @@ def java_first(jdk25: str) -> None:
     with open(cfg) as f:
         jpy_lib = next((ln.split('=', 1)[1].strip() for ln in f if ln.startswith('jpy.jpyLib')), '?')
     print('config jpy.jpyLib = ' + jpy_lib, flush=True)
-    c_jar = [j for j in glob.glob(os.path.join(ROOT, 'target', 'jpy-*.jar'))
+    jni_jar = [j for j in glob.glob(os.path.join(ROOT, 'target', 'jpy-*.jar'))
              if not j.endswith(('-sources.jar', '-javadoc.jar'))][0]
-    jars = [('C jar', c_jar, 'jni')]
+    jars = [('JNI jar', jni_jar, 'jni')]
     if HAS_FFM:
         jars.append(('FFM jar', glob.glob(os.path.join(ROOT, 'ffm', 'build', 'dist', 'jpy-ffm-*.jar'))[0], 'ffm'))
     env = clean_env(PYTHONHOME=sys.base_prefix)
@@ -161,6 +191,7 @@ def main() -> int:
     install(build(jdk11, jdk25))
     python_first(jdk21, jdk25)
     suites(jdk21, jdk25)
+    introspection(jdk25)
     java_first(jdk25)
     print('\nsummary')
     for name, ok, detail in results:

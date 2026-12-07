@@ -408,19 +408,23 @@ jpy also prints `printf` trace lines for type resolution, method matching,
 execution, memory, the JVM and errors. Those are not ported. Their text is
 debugging output, not API, and no test reads it.
 
-## 15. Introspection parity with the C jpy
+## 15. Introspection parity with the JNI jpy
 
-`ffm/tests/ffm_introspection_test.py` compares about 800 introspection
-facts (type names, flags, dicts, `dir()`, docs, method and overload objects,
-their attributes and error messages, module names) with the C jpy's output,
-recorded per interpreter by `ffm/tests/make_c_reference.sh` into
-`ffm/tests/data`. The reference was recorded with JDK 25, since `dir()` of a
-Java class lists that JDK's methods, so other JDKs skip the test.
+`ffm/tests/introspection_probe.py` prints about 800 introspection facts
+(type names, flags, dicts, `dir()`, docs, method and overload objects, their
+attributes and error messages, module names). The `dual-backend` CI job
+(`ffm/dual/ci.py`) runs it on both backends of a two-backend jpy install, on
+the same JDK, and compares the output. Overload order is compared too. Both
+jpys list overloads in `Class.getMethods()` order, which a JDK update can
+change: JDK 25.0.5 swapped `ArrayList.remove(int)` and `remove(Object)`. An
+earlier test compared against a stored JNI jpy reference recorded on JDK
+25.0.3, and it broke on that update.
 
 Everything matches except these differences, which come from building
-types with `PyType_FromSpec` (heap types) and from the metaclass:
+types with `PyType_FromSpec` (heap types) and from the metaclass. The probe's
+`KNOWN` list removes them before comparing:
 
-| fact | C jpy | FFM jpy |
+| fact | JNI jpy | FFM jpy |
 |---|---|---|
 | `type(T)` | `type` | `jpy.JTypeMeta` (§1) |
 | heap-type flag | off | on |
@@ -483,6 +487,6 @@ jpy fails them by design, so they stay out of `src/test/python` while both
 implementations exist): `ffm_bridge_test.py` (identity, calls, overloads,
 fields, arrays, errors), `ffm_static_fields_test.py` (§11),
 `ffm_buffer_test.py` (§12; all but the late-access test also pass on the C
-jpy), `ffm_exceptions_test.py` (§14), `ffm_introspection_test.py` (§15)
+jpy), `ffm_exceptions_test.py` (§14)
 and `ffm_threads_test.py` (16 threads at once creating Java types, calling,
 converting and calling back into Python; aimed at 3.13t and 3.14t).

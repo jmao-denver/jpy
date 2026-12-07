@@ -223,7 +223,8 @@ C jpy in a copy of the same venv, JDK 25:
 
 Introspection parity (2026-10-01): about 800 facts about types, methods and
 fields compared with the C jpy on all five interpreters
-(`ffm/tests/ffm_introspection_test.py`). Five differences fixed; five kept,
+(`ffm/tests/ffm_introspection_test.py`; replaced 2026-12-07 by a live JNI-vs-FFM
+comparison in the `dual-backend` CI job). Five differences fixed; five kept,
 all from heap types and the metaclass (`ffm/DESIGN.md` §15). FFM extras
 45/45.
 

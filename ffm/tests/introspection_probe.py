@@ -1,12 +1,43 @@
 """
 What Python introspection shows about jpy's types, objects and methods, one fact per line.
-Run against the C jpy to record a reference file (see make_c_reference.sh); ffm_introspection_test.py
-runs it against the FFM jpy and compares. Addresses are replaced by 0x?, since they differ by run.
-Usage: python introspection_probe.py <classpath entries...>
+ffm/dual/ci.py runs it on both backends of a two-backend jpy install, on the same JDK, and compares
+the output after normalize(). Addresses are replaced by 0x?, since they differ by run.
+Usage: python introspection_probe.py <classpath entries...>   (the backend comes from JPY_BACKEND)
 """
 import inspect
 import re
 import weakref
+
+# Differences that come from the FFM jpy building types with PyType_FromSpec (heap types) instead of
+# the C jpy's static types, plus its metaclass (ffm/DESIGN.md §1). Applied to both sides before comparing.
+KNOWN = [
+    # Java types are instances of jpy.JTypeMeta, not type
+    (re.compile(r"^(.* type\(T\)\.__name__) = JTypeMeta$"), r"\1 = type"),
+    # heap types carry the heap-type flag
+    (re.compile(r"^.* heaptype = .*$"), None),
+    # no per-object C struct, so a smaller basic size
+    (re.compile(r"^.* __basicsize__ = .*$"), None),
+    # heap types keep __module__ in their dict, so it also shows up in dir()
+    (re.compile(r"'__module__', "), ""),
+    # the metaclass is a module attribute
+    (re.compile(r"'JTypeMeta', "), ""),
+]
+
+
+def normalize(lines: list[str]) -> list[str]:
+    """Removes or rewrites the KNOWN differences."""
+    out = []
+    for line in lines:
+        for pattern, repl in KNOWN:
+            if repl is None:
+                if pattern.match(line):
+                    line = None
+                    break
+            else:
+                line = pattern.sub(repl, line)
+        if line is not None:
+            out.append(line)
+    return out
 
 TYPES = ['java.lang.Object', 'java.lang.String', 'java.util.ArrayList', 'java.util.List',
          'java.lang.Integer', 'int', '[I', '[Ljava.lang.String;', 'java.lang.Thread$State']
