@@ -4,7 +4,7 @@ Research note, 2026-10-07. Branch `worktree-ffm-prototype`. Code references were
 
 ## Short answer
 
-The FFM jpy makes sub-interpreter support easier, but it does not get it for free. The hard C-extension work is already done or not needed. The `jpy` module is pure Python, so it loads in any interpreter (tested). The Java types are heap types, made with `PyType_FromMetaclass`. The rest is still to do, and it is the same work the C jpy would need. Java threads pick an interpreter through `PyGILState_Ensure`, which always uses the main interpreter (tested). `org.jpy.PyObject` carries no interpreter. All bridge state sits in process-wide static fields. Two blockers are outside jpy. First, sub-interpreters are not a security boundary. Second, numpy, pandas and pyarrow do not load in isolated (own-GIL) sub-interpreters (tested), and Deephaven's Python package imports numpy and pandas. For Deephaven, separate Python processes (for security) and free-threaded Python (for parallelism) meet the stated goals better than sub-interpreters.
+The FFM jpy makes sub-interpreter support easier, but it does not get it for free. The hard C-extension work is already done or not needed. The `jpy` module is pure Python, so it loads in any interpreter (tested). The Java types are heap types, made with `PyType_FromMetaclass`. The rest is still to do, and it is the same work the JNI jpy would need. Java threads pick an interpreter through `PyGILState_Ensure`, which always uses the main interpreter (tested). `org.jpy.PyObject` carries no interpreter. All bridge state sits in process-wide static fields. Two blockers are outside jpy. First, sub-interpreters are not a security boundary. Second, numpy, pandas and pyarrow do not load in isolated (own-GIL) sub-interpreters (tested), and Deephaven's Python package imports numpy and pandas. For Deephaven, separate Python processes (for security) and free-threaded Python (for parallelism) meet the stated goals better than sub-interpreters.
 
 ## 1. CPython facts
 
@@ -45,7 +45,7 @@ Single-phase modules in a legacy sub-interpreter share state with the first inte
 
 - Shared across interpreters: immortal singletons (`None`, `True`, `False`, small ints; [PEP 683](https://peps.python.org/pep-0683/), 3.12), and static builtin types and exceptions (`PyLong_Type`, `PyExc_TypeError`, ...). Since 3.12 these types keep per-interpreter state for their dict and subclasses. So the FFM jpy's cached `Py_None`, `PyExc_*` and `Py*_Type` addresses are valid in every interpreter.
 - Per interpreter: everything else. That covers modules, `sys.modules`, heap types, and objects created in that interpreter. With `use_main_obmalloc=0`, each interpreter also has its own allocator. An object must never be used or decref'd from another interpreter.
-- Static types defined by an extension (the C jpy's `JType_Type` and others) are process-global objects. PEP 630 and PEP 684 require heap types for isolation.
+- Static types defined by an extension (the JNI jpy's `JType_Type` and others) are process-global objects. PEP 630 and PEP 684 require heap types for isolation.
 
 ### Free-threaded builds
 
@@ -61,7 +61,7 @@ Sub-interpreters are not a security boundary. The `concurrent.interpreters` docs
 
 They do give namespace isolation: separate `sys.modules`, separate module globals, and separate monkeypatching.
 
-## 2. Why the C jpy cannot support them
+## 2. Why the JNI jpy cannot support them
 
 - **Single-phase init with global state.** `src/main/c/jpy_module.c:87-98` declares `PyModuleDef` with `m_size = -1`, which the code's own comment calls state in global variables. `PyInit_jpy` uses `PyModule_Create` (`jpy_module.c:312`). An isolated or own-GIL interpreter refuses it (`check_multi_interp_extensions`). A legacy sub-interpreter gets a shallow copy of the first interpreter's module dict, so it shares the first interpreter's objects.
 - **Static types.** `JType_Type` (`jpy_jtype.c:2678`), `JField_Type` (`jpy_jfield.c:97`), `Diag_Type` (`jpy_diag.c:99`) and the others are static `PyTypeObject`s readied with `PyType_Ready` (`jpy_module.c:322`). Every Java type is an instance of the static `JType_Type` (`jpy_jtype.c:321-328`).
@@ -69,33 +69,33 @@ They do give namespace isolation: separate `sys.modules`, separate module global
 - **GIL layer.** `JPy_BEGIN_GIL_STATE` uses `PyGILState_Ensure` (`jni/org_jpy_PyLib.c:70-85`). That always means the main interpreter on a new Java thread. `startPython` keeps one saved main thread state (`org_jpy_PyLib.c:246-253`).
 - **Java API.** `PyObject` holds a bare pointer. This is the same as in the FFM jpy (see 3).
 
-Fixing the C jpy needs everything in section 3 plus multi-phase init, module state, heap types and a rewrite of the globals. That means editing C across about 15 files.
+Fixing the JNI jpy needs everything in section 3 plus multi-phase init, module state, heap types and a rewrite of the globals. That means editing C across about 15 files.
 
 ## 3. FFM jpy blockers
 
-"Easier?" compares the work with what the same change needs in the C jpy.
+"Easier?" compares the work with what the same change needs in the JNI jpy.
 
 | # | Blocker | Where | Easier than C? |
 |---|---|---|---|
-| 1 | The `jpy` module itself | `ffm/python/jpy.py` | **Already solved.** It is pure Python, so it imports in isolated and legacy sub-interpreters on all five builds (E1). No PEP 489 conversion is needed. The C jpy needs a rewrite to multi-phase init. |
+| 1 | The `jpy` module itself | `ffm/python/jpy.py` | **Already solved.** It is pure Python, so it imports in isolated and legacy sub-interpreters on all five builds (E1). No PEP 489 conversion is needed. The JNI jpy needs a rewrite to multi-phase init. |
 | 2 | Global `installed` flag. A second interpreter's `install` returns without doing anything | `Bootstrap.java:12, 19-22, 41-43`. `uninstall` resets everything (`:61-71`) | Easy. Becomes a set of interpreter IDs. |
-| 3 | Type registry `Class -> JavaType`, one Python type per Java class per process | `JavaTypeRegistry.java:29` (`BY_CLASS`), `:33` (`OVERLOADS`), `:36-38` (`rootType`, `objectType`, `classType`), lookups `:59-91`, creation writes into `JpyModule.types` `:109-111` | Moderate. Move into a per-interpreter `Bridge` object. `JavaType` already holds `pyType`, so each interpreter gets its own `JavaType` set. `BY_PYTYPE` (`:30`) is keyed by type address, which is unique in the process, so it can stay global and map a type back to its interpreter. Heap types are already used (`JavaTypeRegistry.java:227-260`). The C jpy uses static types. |
+| 3 | Type registry `Class -> JavaType`, one Python type per Java class per process | `JavaTypeRegistry.java:29` (`BY_CLASS`), `:33` (`OVERLOADS`), `:36-38` (`rootType`, `objectType`, `classType`), lookups `:59-91`, creation writes into `JpyModule.types` `:109-111` | Moderate. Move into a per-interpreter `Bridge` object. `JavaType` already holds `pyType`, so each interpreter gets its own `JavaType` set. `BY_PYTYPE` (`:30`) is keyed by type address, which is unique in the process, so it can stay global and map a type back to its interpreter. Heap types are already used (`JavaTypeRegistry.java:227-260`). The JNI jpy uses static types. |
 | 4 | Module types `jpy.JTypeMeta/JType/JOverloadedMethod/JMethod/JField` in static fields | `PyTypeSlotUpcalls.java:79-87`, created at `PyTypeSlotUpcalls.java:124-182` | Easy. They are heap types from `PyType_FromSpec`/`FromMetaclass`, so calling `createModuleTypes` once per interpreter yields per-interpreter types. Move the four fields into `Bridge`. |
 | 5 | Upcall stubs | `PyTypeSlotUpcalls.java:28-77`, `JpyModule.java:33-40`. Def arrays in `Arena.global()` (`PyTypeSlotUpcalls.java:91-121`) | **No change needed.** Stubs and `PyMethodDef`/`PyGetSetDef` arrays are plain native memory and can be shared by all interpreters. Each slot must find its interpreter's state. It can use `BY_PYTYPE(Py_TYPE(self))` or a `PyInterpreterState_Get()` downcall. |
 | 6 | Module dict refs `module`, `types`, `type_callbacks`, `type_translations` | `JpyModule.java:19-23`, set at `:46-50`. Read by `JavaObjectRegistry.translate` (`JavaObjectRegistry.java:59-71`) | Easy. Move into `Bridge`. |
 | 7 | Address-keyed side tables | `JavaObjectRegistry.java:14`, `OverloadSet.java:25, 32`, `JFieldInfo.java:15`, `ArrayExports.java:52`, `JpyModule.java:304` | **Mostly fine as is.** An address is unique in the process while the object lives, even with separate obmalloc. They need per-interpreter clearing on `Py_EndInterpreter`, the same as `Bootstrap.uninstall` does today. |
 | 8 | Cached constants `Py_None`, `Py_True`, `PyExc_*`, `Py*_Type` | `CPython.java:102-122`, `PyLibImpl.java:92-98` | **No change needed.** These are immortal or static builtin objects, shared by design (3.12+). |
-| 9 | GIL layer uses `PyGILState_Ensure/Release` | `Gil.java:50-56, 24-30`. `CPython.java:129-132`. `PyLibImpl.gil()` `:136-141` | **The core blocker. Same difficulty as in C, but the code is easier to write in Java.** Replace it with explicit thread states: for each (Java thread, interpreter) pair, `PyThreadState_New(interp)` plus `PyEval_RestoreThread`/`SaveThread`, and swap when a thread moves between interpreters. Track it in a Java `ThreadLocal`. Use PEP 788 `PyThreadState_Ensure` on 3.15+. `Gil.release` (`:59-65`) uses `PyEval_SaveThread`, which already returns the current interpreter's state, so it is fine. `Gil.PyAwareLock` (`:72-87`) is fine if the lock is per interpreter. |
+| 9 | GIL layer uses `PyGILState_Ensure/Release` | `Gil.java:50-56, 24-30`. `CPython.java:129-132`. `PyLibImpl.gil()` `:136-141` | **The core blocker. Same difficulty as in the JNI jpy, but the code is easier to write in Java.** Replace it with explicit thread states: for each (Java thread, interpreter) pair, `PyThreadState_New(interp)` plus `PyEval_RestoreThread`/`SaveThread`, and swap when a thread moves between interpreters. Track it in a Java `ThreadLocal`. Use PEP 788 `PyThreadState_Ensure` on 3.15+. `Gil.release` (`:59-65`) uses `PyEval_SaveThread`, which already returns the current interpreter's state, so it is fine. `Gil.PyAwareLock` (`:72-87`) is fine if the lock is per interpreter. |
 | 10 | Java threads must choose an interpreter | Every `PyLib` entry point, e.g. `PyLibImpl.getMainGlobals` `:650-660`, `execScript`, `decRefs` `:790-798` | New API needed. Callers must pass an interpreter handle, or set a current interpreter per thread (a `ThreadLocal` scope such as `try (PyInterp.Scope s = interp.enter())`). E3 shows that today a fresh Java thread always runs in interpreter 0. |
-| 11 | `org.jpy.PyObject` has no interpreter identity | `src/main/java/org/jpy/PyObject.java:102-110`, `PyObjectState.java:16` (bare `long pointer`) | Same as C. Add an interpreter id to `PyObjectState`. Every call through a `PyObject` attaches to that interpreter. `Convert` (`Convert.java:67, 130, 156`) must reject or copy a `PyObject` passed into a different interpreter. |
-| 12 | Cleanup thread decrefs into the wrong interpreter | `PyObject.java:49-57`, `PyObjectReferences.java:98-122` call `PyLib.decRefs`, which runs under `PyGILState` (main interpreter) | Same as C. Group pointers by interpreter and attach to each one before decref. Decref'ing an own-GIL interpreter's object while holding the main GIL is a data race. |
+| 11 | `org.jpy.PyObject` has no interpreter identity | `src/main/java/org/jpy/PyObject.java:102-110`, `PyObjectState.java:16` (bare `long pointer`) | Same as the JNI jpy. Add an interpreter id to `PyObjectState`. Every call through a `PyObject` attaches to that interpreter. `Convert` (`Convert.java:67, 130, 156`) must reject or copy a `PyObject` passed into a different interpreter. |
+| 12 | Cleanup thread decrefs into the wrong interpreter | `PyObject.java:49-57`, `PyObjectReferences.java:98-122` call `PyLib.decRefs`, which runs under `PyGILState` (main interpreter) | Same as the JNI jpy. Group pointers by interpreter and attach to each one before decref. Decref'ing an own-GIL interpreter's object while holding the main GIL is a data race. |
 | 13 | Java-first lifecycle: `startPython` runs `Py_Initialize` and keeps one `savedThreadState`. `stopPython` finalizes | `PyLibImpl.java:103, 303-374, 377-392` | Moderate. Add `newInterpreter(config)` with `Py_NewInterpreterFromConfig` (the config is a small struct, easy to lay out with FFM) and `endInterpreter` with `Py_EndInterpreter`. `endInterpreter` must first drop that interpreter's `Bridge`, its thread states and its live `PyObject`s. A `PyObject` that outlives its interpreter is a dangling pointer. |
 | 14 | One JVM per process. `create_jvm` in a second interpreter calls `JNI_CreateJavaVM` again and fails | `jpy.py:267-294` (`has_jvm` reads module-level `_jvm`, `:93, 127-129`) | Easy. Use `JNI_GetCreatedJavaVMs` plus `GetEnv`/`AttachCurrentThread`, then `Bootstrap.install(id(module))` for this interpreter. In E3 this fails today with "jpy: failed to create Java VM". |
 | 15 | `jpy.py` uses ctypes in a sub-interpreter | `jpy.py:113-203, 297-321` | Fine on 3.13+. **Broken on 3.12**: `_ctypes` is not sub-interpreter safe there (E4). Java-first does not need ctypes (`jpy.py:10-12`). |
 | 16 | Process-wide flags `diag` and `VerboseExceptions` | `JavaErrors.java:11`, `PyLibImpl.java:105` | Can stay process-wide. They are debug flags. |
 | 17 | Java-side state is shared | All Java statics, including Deephaven's | Not fixable in jpy. Each interpreter sees the same JVM. |
 
-In short, FFM removes items 1, 4, 5 and 8. Item 1 is the C jpy's biggest isolation problem: module init, static types and global dicts. Items 9 to 13 are the real work and are about the same size in either jpy. Java makes them easier to write and test because they need `ThreadLocal`s and maps, not C.
+In short, FFM removes items 1, 4, 5 and 8. Item 1 is the JNI jpy's biggest isolation problem: module init, static types and global dicts. Items 9 to 13 are the real work and are about the same size in either jpy. Java makes them easier to write and test because they need `ThreadLocal`s and maps, not C.
 
 ## 4. Experiments
 
@@ -150,7 +150,7 @@ What Deephaven would have to change:
 
 **Recommendation:** do not start sub-interpreter work in jpy for Deephaven now. Answer the question with three points:
 
-- The FFM jpy removes the module and type obstacles, which are the C jpy's hard part. The thread-state, `PyObject` and lifecycle work remains, at an estimated 4-6 weeks for shared-GIL support.
+- The FFM jpy removes the module and type obstacles, which are the JNI jpy's hard part. The thread-state, `PyObject` and lifecycle work remains, at an estimated 4-6 weeks for shared-GIL support.
 - For security, use separate processes.
 - For parallelism, use free-threaded Python, which the FFM jpy already runs on.
 

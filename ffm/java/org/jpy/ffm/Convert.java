@@ -8,7 +8,7 @@ import static org.jpy.ffm.CPython.Py_None;
 import static org.jpy.ffm.CPython.Py_True;
 
 /**
- * Python <-> Java value conversion, ported rule for rule from the C jpy
+ * Python <-> Java value conversion, ported rule for rule from the JNI jpy
  * (jpy_conv.h macros, JType_ConvertPythonToJavaObject,
  * JType_ConvertJavaToPythonObject, JType_ConvertPyArgTo*Arg,
  * JType_CreateJavaArray). Quirks are kept on purpose; see DESIGN.md.
@@ -46,7 +46,7 @@ final class Convert {
     /**
      * Converts a value assigned to an item of a primitive Java array. Like {@link #toJavaArg}, but a
      * value that is not a number raises TypeError (the Python error stays set) instead of becoming
-     * -1. C jpy stores the -1 and still raises, so its array changes; here it keeps its old value.
+     * -1. The JNI jpy stores the -1 and still raises, so its array changes; here it keeps its old value.
      */
     static Object toJavaArrayItem(MemorySegment pyItem, Class<?> componentType) {
         if (componentType == boolean.class || pyItem.equals(Py_None)) {

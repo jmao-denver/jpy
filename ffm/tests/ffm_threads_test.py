@@ -51,7 +51,7 @@ class TestThreads(unittest.TestCase):
             seen[i] = [id(t) for t in sorted(types, key=lambda t: t.jclassname)]
             sb = jpy.get_type('java.lang.StringBuilder')()
             for k in range(50):
-                # a str argument: jpy, like the C jpy, maps a Python int to append(char)
+                # a str argument: jpy, like the JNI jpy, maps a Python int to append(char)
                 sb.append(str(k)).append('-')
             self.assertEqual(sb.length(), len(''.join('%d-' % k for k in range(50))))
 

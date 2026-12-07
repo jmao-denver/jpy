@@ -9,7 +9,7 @@ import re
 import weakref
 
 # Differences that come from the FFM jpy building types with PyType_FromSpec (heap types) instead of
-# the C jpy's static types, plus its metaclass (ffm/DESIGN.md §1). Applied to both sides before comparing.
+# the JNI jpy's static types, plus its metaclass (ffm/DESIGN.md §1). Applied to both sides before comparing.
 KNOWN = [
     # Java types are instances of jpy.JTypeMeta, not type
     (re.compile(r"^(.* type\(T\)\.__name__) = JTypeMeta$"), r"\1 = type"),
@@ -57,7 +57,7 @@ def facts(jpy):
             v = f()
         except Exception as e:
             v = 'EXC %s: %s' % (type(e).__name__, e)
-        out.append('%s = %s' % (label, re.sub(r'0x[0-9a-f]+', '0x?', str(v))))
+        out.append('%s = %s' % (label, re.sub(r'0x[0-9a-fA-F]+', '0x?', str(v))))
 
     def tname(t):
         return getattr(t, '__name__', repr(t))

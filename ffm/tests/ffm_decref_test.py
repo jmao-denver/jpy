@@ -1,5 +1,5 @@
 """
-PyLib.decRef and decRefs, the calls behind PyObject.close() and the cleanup thread. Like the C jpy,
+PyLib.decRef and decRefs, the calls behind PyObject.close() and the cleanup thread. Like the JNI jpy,
 they read the object's reference count first and skip an object whose count is already 0 or less.
 Reading the count needs the object header layout, which differs in free-threaded builds, so a wrong
 read would show up here as a decRef that was skipped.

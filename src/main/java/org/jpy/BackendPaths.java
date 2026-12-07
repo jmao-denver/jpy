@@ -26,7 +26,7 @@ import java.io.File;
  * {@code _jpy_backends/ffm/} (the pure-Python FFM jpy). {@code jpy.jpyLib} and {@code jpy.jdlLib}
  * come from Python ({@code python -m jpyutil}, or a caller's own introspection), which may name a
  * selector module or the other backend's module. The jar on the class path decides the backend, so
- * each {@code PyLib} maps such a path to its own backend's file. Without this, the C jar would call
+ * each {@code PyLib} maps such a path to its own backend's file. Without this, the JNI jar would call
  * {@code System.load} on a {@code .py} file and fail with {@code UnsatisfiedLinkError}.
  */
 final class BackendPaths {

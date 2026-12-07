@@ -35,7 +35,7 @@ final class PyTypeSlotUpcalls {
         }
     }
 
-    // ---- stubs for Java object types (JObj_* in the C jpy) ----
+    // ---- stubs for Java object types (JObj_* in the JNI jpy) ----
 
     static final MemorySegment JOBJ_INIT = stub("jobjInit", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS));
     static final MemorySegment JOBJ_DEALLOC = stub("jobjDealloc", FunctionDescriptor.ofVoid(ADDRESS));
@@ -122,7 +122,7 @@ final class PyTypeSlotUpcalls {
 
     /** Creates jpy.JTypeMeta, jpy.JType, jpy.JOverloadedMethod and jpy.JField and adds them to the module. */
     static void createModuleTypes(MemorySegment module) {
-        // Immutable like the C jpy's static types: setting an attribute on them raises TypeError.
+        // Immutable like the JNI jpy's static types: setting an attribute on them raises TypeError.
         long fixed = CPython.Py_TPFLAGS_IMMUTABLETYPE;
         long noNew = CPython.Py_TPFLAGS_DISALLOW_INSTANTIATION | fixed;
         // A real heap subclass of `type`; Java types are created through PyType_FromMetaclass with it.
@@ -173,8 +173,8 @@ final class PyTypeSlotUpcalls {
     // ------------------------------------------------------------------
 
     /**
-     * T.name: resolves T on first class-level access (the C jpy only resolves on instance access),
-     * serves public static non-final fields live (the C jpy skips them), and otherwise behaves
+     * T.name: resolves T on first class-level access (the JNI jpy only resolves on instance access),
+     * serves public static non-final fields live (the JNI jpy skips them), and otherwise behaves
      * exactly like type.__getattribute__.
      */
     static MemorySegment metaGetattro(MemorySegment type, MemorySegment name) {
@@ -343,7 +343,7 @@ final class PyTypeSlotUpcalls {
         }
     }
 
-    /** JObj_richcompare. Non-Java operands compare False for every operator, as in the C jpy. */
+    /** JObj_richcompare. Non-Java operands compare False for every operator, as in the JNI jpy. */
     static MemorySegment jobjRichcompare(MemorySegment a, MemorySegment b, int op) {
         try {
             Object oa = JavaObjectRegistry.get(a);
@@ -751,7 +751,7 @@ final class PyTypeSlotUpcalls {
     }
 
     /**
-     * JField_repr. The C jpy prints the JNI field ID as fid; there is none here, so fid is the
+     * JField_repr. The JNI jpy prints the JNI field ID as fid; there is none here, so fid is the
      * Field's identity hash, which is just as opaque.
      */
     static MemorySegment fieldRepr(MemorySegment self) {

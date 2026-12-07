@@ -23,7 +23,7 @@ state before this decision.
 **Scope decision (2026-10-01): no array-pinning feature.** Neither a scoped
 context manager nor a global switch: both are too easy to misuse (a pin
 held across arbitrary Python code, released on another thread, or under a
-collector without region pinning). The FFM jpy keeps the C jpy's copy
+collector without region pinning). The FFM jpy keeps the JNI jpy's copy
 semantics. The FFM-to-JNI pinning technique stays documented below for the
 record only.
 
@@ -169,10 +169,10 @@ but these".
    code is needed, but that call is and stays JNI.
 
 2. **Correction (2026-10-01, measured in session 5): this item is wrong as
-   written below.** The current C jpy does not pin: `GetPrimitiveArrayCritical`
+   written below.** The current JNI jpy does not pin: `GetPrimitiveArrayCritical`
    is compiled out (`JPy_USE_GET_PRIMITIVE_ARRAY_CRITICAL` is commented out
    in `jpy_jarray.c`), and the active path uses `Get<Type>ArrayElements`,
-   which copies on HotSpot. Measured on the C jpy: views are snapshots taken
+   which copies on HotSpot. Measured on the JNI jpy: views are snapshots taken
    at the first export; the copy is written back only when the Python
    wrapper is deallocated, and only after a writable export (it then
    overwrites any Java-side change made in between). Deephaven's vectorized
@@ -278,9 +278,9 @@ codes and fetch/clear the Python error (`PyErr_GetRaisedException` on 3.12+,
 exception escaping an upcall stub terminates the JVM. That catch-all is the
 sharpest edge in the whole design.
 
-Optionally, the rewrite could go further than the C version and preserve
+Optionally, the rewrite could go further than the JNI jpy and preserve
 exception identity across round trips (Java holds the original exception as a
-live `PyObject` handle and restores it on the way back out). The C version
+live `PyObject` handle and restores it on the way back out). The JNI jpy
 does not do this; adding it costs cross-boundary object lifetime complexity.
 
 ## Benefits

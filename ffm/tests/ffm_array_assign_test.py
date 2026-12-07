@@ -1,6 +1,6 @@
 """
 Assigning to an item of a primitive Java array. A value that is not a number raises TypeError and
-the item keeps its old value. C jpy also raises, but stores -1 first.
+the item keeps its old value. The JNI jpy also raises, but stores -1 first.
 """
 import unittest
 

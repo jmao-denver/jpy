@@ -24,7 +24,7 @@ import org.jpy.ffm.DynamicLinker;
  * <i>Important note: This class is useful on POSIX (Unix/Linux) systems only. On Windows OSes, all methods
  * are no-ops.</i>
  * <p>
- * FFM jpy: same API as the C jpy's DL, implemented through FFM instead of the 'jdl' native library.
+ * FFM jpy: same API as the JNI jpy's DL, implemented through FFM instead of the 'jdl' native library.
  *
  * @author Norman Fomferra
  * @see <a href="http://man7.org/linux/man-pages/man3/dlopen.3.html">dlopen(3) - Linux manual page</a>

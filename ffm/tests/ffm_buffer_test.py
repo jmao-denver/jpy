@@ -1,5 +1,5 @@
 """
-Buffer protocol parity with the C jpy, as measured on the C jpy (2026-10-01): a view of a Java
+Buffer protocol parity with the JNI jpy, as measured on the JNI jpy (2026-10-01): a view of a Java
 primitive array is a snapshot copied on first export, and the copy is written back to the Java
 array only when the Python wrapper is deallocated, and only if some export was writable. Also
 jpy.byte_buffer, which jpy's own suite does not cover but Deephaven uses.
@@ -20,7 +20,7 @@ ArrayList = jpy.get_type('java.util.ArrayList')
 
 class TestArrayBufferSemantics(unittest.TestCase):
     def test_snapshot_and_deferred_write_back(self):
-        # Same steps and same expected results as the probe run against the C jpy.
+        # Same steps and same expected results as the probe run against the JNI jpy.
         holder = ArrayList()
         arr = jpy.array('int', [1, 2, 3])
         holder.add(arr)
@@ -40,7 +40,7 @@ class TestArrayBufferSemantics(unittest.TestCase):
 
         del arr
         gc.collect()
-        # The snapshot is written back on dealloc and overwrites Java's later write (C jpy behavior).
+        # The snapshot is written back on dealloc and overwrites Java's later write (JNI jpy behavior).
         self.assertEqual(Arrays.toString(holder.get(0)), '[100, 2, 3]')
 
     def test_read_only_exports_never_write_back(self):
@@ -100,7 +100,7 @@ class TestByteBuffer(unittest.TestCase):
         data.extend(b'!')
 
     def test_java_holder_outliving_wrapper_fails_loudly(self):
-        # FFM-only: the C jpy reads freed memory here. Breaking the documented rule now raises.
+        # FFM-only: the JNI jpy reads freed memory here. Breaking the documented rule now raises.
         holder = ArrayList()
         bb = jpy.byte_buffer(bytearray(b'xyz'))
         holder.add(bb)

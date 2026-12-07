@@ -270,7 +270,7 @@ final class JpyModule {
         }
     }
 
-    /** Diag_setattro: the int check is done in jpy.py; (int) truncates as the C jpy's cast does. */
+    /** Diag_setattro: the int check is done in jpy.py; (int) truncates as the JNI jpy's cast does. */
     static MemorySegment setDiagFlags(MemorySegment self, MemorySegment value) {
         try {
             PyLibImpl.setDiagFlags((int) CPython.asLongUnchecked(value));

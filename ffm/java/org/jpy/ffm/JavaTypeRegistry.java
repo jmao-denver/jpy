@@ -117,7 +117,7 @@ public final class JavaTypeRegistry {
 
     /**
      * JType_AddClassAttribute: T.jclass is the wrapped java.lang.Class, T.jclassname its name.
-     * Primitive types have neither: the C jpy creates them before java.lang.Class exists.
+     * Primitive types have neither: the JNI jpy creates them before java.lang.Class exists.
      */
     static void addClassAttribute(JavaType jt) {
         if (jt.clazz.isPrimitive()) {
@@ -139,7 +139,7 @@ public final class JavaTypeRegistry {
 
     /**
      * Puts a bridge-owned entry into a Java type's dict. Writes the dict directly: Java types are
-     * immutable, as in the C jpy, and jpy.JTypeMeta's hook must not run, so publishing never
+     * immutable, as in the JNI jpy, and jpy.JTypeMeta's hook must not run, so publishing never
      * triggers resolution or static-field writes.
      */
     private static void publish(JavaType jt, String name, MemorySegment value) {
@@ -354,7 +354,7 @@ public final class JavaTypeRegistry {
     /**
      * JType_AcceptMethod: jpy.type_callbacks[type name](type, method) may annotate the method's
      * parameters, or reject it by returning None or False. A callback that raises is ignored, as in
-     * the C jpy, but its error is cleared instead of being left pending.
+     * the JNI jpy, but its error is cleared instead of being left pending.
      */
     private static boolean acceptMethod(JavaType jt, OverloadSet.JMethod jm) {
         MemorySegment callback = CPython.dictGet(JpyModule.typeCallbacks, jt.name);
@@ -398,8 +398,8 @@ public final class JavaTypeRegistry {
 
     /**
      * JType_ProcessClassFields: static finals become plain values, instance fields become
-     * jpy.JField. Static non-final fields, which the C jpy skips, are recorded and served live
-     * by jpy.JTypeMeta and the instance slots (an improvement over the C jpy).
+     * jpy.JField. Static non-final fields, which the JNI jpy skips, are recorded and served live
+     * by jpy.JTypeMeta and the instance slots (an improvement over the JNI jpy).
      */
     private static void processFields(JavaType jt) {
         Field[] fields = jt.isInterface ? jt.clazz.getFields() : jt.clazz.getDeclaredFields();

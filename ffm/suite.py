@@ -1,6 +1,6 @@
 """
 Runs jpy's Python test files, unmodified, against the FFM jpy and prints a scoreboard,
-followed by the FFM extras in ffm/tests/ (FFM-only behavior the C jpy fails by design).
+followed by the FFM extras in ffm/tests/ (FFM-only behavior the JNI jpy fails by design).
 
 Each file runs in its own process (a JVM can be created once per process), with a
 timeout, from the repository root. Logs go to ffm/build/suite/<file>.log.

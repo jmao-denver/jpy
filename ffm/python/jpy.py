@@ -13,7 +13,7 @@ module in from Java: get_type, JType, JOverloadedMethod, JField, ...
 import os as _os
 import sys as _sys
 
-# Filled by Java. Same names and roles as in the C jpy module.
+# Filled by Java. Same names and roles as in the JNI jpy module.
 types = {}
 type_callbacks = {}
 type_translations = {}
@@ -73,7 +73,7 @@ class VerboseExceptions:
     def enabled(self, value):
         global _pending_verbose_exceptions
         if not isinstance(value, bool):
-            # sic: the C jpy's message names 'flags'
+            # sic: the JNI jpy's message names 'flags'
             raise ValueError("value for 'flags' must be a boolean")
         setter = globals().get('_set_verbose_exceptions')
         if setter:
@@ -82,7 +82,7 @@ class VerboseExceptions:
             _pending_verbose_exceptions = value
 
 
-# As in the C jpy, the module exposes the instances only; their classes print as jpy.Diag and
+# As in the JNI jpy, the module exposes the instances only; their classes print as jpy.Diag and
 # jpy.VerboseExceptions but are not module attributes.
 _Diag.__name__ = _Diag.__qualname__ = 'Diag'
 diag = _Diag()
@@ -208,7 +208,7 @@ _BRIDGE_CLASS = 'org/jpy/ffm/Bootstrap.class'
 
 
 def _jpy_kind(entry):
-    """'ffm' for an FFM jpy jar or class directory, 'jni' for a C jpy one, None for anything else."""
+    """'ffm' for an FFM jpy jar or class directory, 'jni' for a JNI jpy one, None for anything else."""
     if _os.path.isdir(entry):
         def has(name):
             return _os.path.isfile(_os.path.join(entry, *name.split('/')))
@@ -253,7 +253,7 @@ def _with_ffm_options(options):
         if option.startswith('-Djava.class.path='):
             callers = option[len('-Djava.class.path='):]
             if override or not _caller_has_ffm_jar(callers):
-                # First, so the FFM org.jpy classes win over a C jpy jar the caller may still list.
+                # First, so the FFM org.jpy classes win over a JNI jpy jar the caller may still list.
                 option = '-Djava.class.path=' + _ffm_classpath() + _os.pathsep + callers
             has_classpath = True
         result.append(option)

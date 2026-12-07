@@ -1,4 +1,4 @@
-"""jpy bridge micro-benchmark. Run with the C jpy or the FFM jpy on PYTHONPATH; same script for both.
+"""jpy bridge micro-benchmark. Run with the JNI jpy or the FFM jpy on PYTHONPATH; same script for both.
 Prints ns per call (median of 5 runs) for each case."""
 import statistics
 import sys

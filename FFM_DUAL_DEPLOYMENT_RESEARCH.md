@@ -1,4 +1,4 @@
-# Shipping the C jpy and the FFM jpy side by side in Deephaven Core
+# Shipping the JNI jpy and the FFM jpy side by side in Deephaven Core
 
 Research note, 2026-10-07. Not committed. Code references are to this worktree
 (`ffm-prototype`, commit 78bb283), Deephaven Core `~/git/deephaven-core` at
@@ -14,14 +14,14 @@ the chosen backend's directory first on `sys.path`. The Java side cannot choose
 after the JVM starts, so the Deephaven start script must pick the jar (JDK version
 from `$JAVA_HOME/release`, Python version from the configured Python) and export
 `JPY_BACKEND`. A prototype of exactly this passed every case in this note:
-Python-first and Java-first, C and FFM, 3.11, 3.12 and 3.13t, JDK 21 and 25.
+Python-first and Java-first, JNI and FFM, 3.11, 3.12 and 3.13t, JDK 21 and 25.
 Publishing the FFM-only wheel as PyPI `jpy` 3.x is risky. Every existing
 `jpy>=2.1.0` requirement, Deephaven 43's included, would pull it on Python 3.12+
 and break users on JDK 17 or 21.
 
 ## 1. Where the two jpys collide
 
-| What | C jpy (2.1.0) | FFM jpy (3.0.0.dev0) | Collides? |
+| What | JNI jpy (2.1.0) | FFM jpy (3.0.0.dev0) | Collides? |
 |---|---|---|---|
 | PyPI dist name | `jpy` | `jpy` (`ffm/package.py:51-53`) | yes: one version per env |
 | Top-level module `jpy` | `jpy.cpython-3XX-*.so` | `jpy.py` | yes |
@@ -43,7 +43,7 @@ What breaks with a naive install (`naive.sh`, output in `naive.out`):
 
 - Same dist name. `uv pip install jpy==2.1.0 <ffm wheel>` has no solution. pip
   and uv keep one `jpy` per environment.
-- Different dist names, same files. I repacked the C wheel as dist `jpy-c` and
+- Different dist names, same files. I repacked the JNI wheel as dist `jpy-c` and
   installed it next to the FFM `jpy`. uv 0.9.22 installed both and printed no
   warning. `import jpy` loads `jpy.cpython-312-darwin.so`, because CPython's
   path finder tries extension modules before `.py` sources. `jdl` also resolves
@@ -66,13 +66,13 @@ What breaks with a naive install (`naive.sh`, output in `naive.out`):
   PyObject.class" (`apidiff.sh`). Deephaven builds with `compilerVersion` 21
   and `languageLevel` 17
   (`buildSrc/src/main/groovy/io.deephaven.java-toolchain-conventions.gradle:15-18`),
-  so it must keep compiling against the C jar.
+  so it must keep compiling against the JNI jar.
 
 The public `org.jpy` API is binary compatible. `javap -public` of every
-`org.jpy` class gives 238 lines for the C jar and 242 for the FFM jar. The C jar
+`org.jpy` class gives 238 lines for the JNI jar and 242 for the FFM jar. The JNI jar
 has nothing the FFM jar lacks except `package-info`. The FFM-only lines are the
 package-private `PyLib$1` hooks class (`apidiff.out`). Code compiled against the
-C jar links against the FFM jar. The Deephaven 43 Python-first run in
+JNI jar links against the FFM jar. The Deephaven 43 Python-first run in
 `FFM_JPY_PLAN.md:209-221` confirms it.
 
 ## 2. Python packaging
@@ -84,10 +84,10 @@ install, but they overwrite each other's files (above).
 and so on ([PEP 508](https://peps.python.org/pep-0508/#environment-markers)).
 They say nothing about the JVM, so the JVM version cannot select a dist. No
 standard marker covers free-threading either. PEP 780 proposes one
-([PEP 780](https://peps.python.org/pep-0780/)); its status is unverified. C jpy
+([PEP 780](https://peps.python.org/pep-0780/)); its status is unverified. JNI jpy
 does build free-threaded wheels: 3.13t, 3.14t and, since 2.2.0, 3.15t
 (`.github/workflows/build.yml`, `RELEASE.md`). So wheel tags alone give a
-free-threaded Python the C backend, and only a Python that C jpy does not build
+free-threaded Python the JNI backend, and only a Python that the JNI jpy does not build
 for yet falls back to the FFM-only `py3-none-any` wheel.
 
 **Wheel tags do the Python split for free.** One `jpy` release can hold
@@ -114,7 +114,7 @@ from one wheel for the whole version.
 
 - (a) **`jpy` dispatcher + backends in subdirectories** (prototyped). Put
   `jpy.py`, `jpyutil.py`, `jdl.py` shims and `_jpy_select.py` at the top level.
-  Put unchanged backends in `_jpy_backends/jni/` (the C wheel's `jpy.so`,
+  Put unchanged backends in `_jpy_backends/jni/` (the JNI wheel's `jpy.so`,
   `jdl.so`, `jpyutil.py`) and `_jpy_backends/ffm/` (`jpy.py`, `jpyutil.py`,
   `jdl.py`, `jpy-ffm.jar`). On the first import of any of the three names, the
   shim picks a backend, inserts its directory at `sys.path[0]`, and swaps itself
@@ -129,7 +129,7 @@ from one wheel for the whole version.
 - (b) **Dist split `jpy` (dispatcher) + `jpy-c` + `jpy-ffm`.** Same runtime
   layout, but the backends are separate dists. Each backend must install into
   its own subdirectory, never at the top level, or (a)'s shims lose to the
-  `.so` as shown in section 1. The dependency markers are the hard part: C on
+  `.so` as shown in section 1. The dependency markers are the hard part: JNI on
   `python_version < "3.12"` is easy, but 3.12-3.14 need both, and free-threaded
   builds need FFM only with no marker for it. This brings back the resolution
   failures that (a) avoids through wheel tags.
@@ -148,7 +148,7 @@ from one wheel for the whole version.
 **How the importers behave under (a):**
 
 - `import jpy` and `import jpyutil` give the backend module (`pyfirst.out`).
-- C jpy still needs libjvm loaded before `import jpy`. `jpyutil.init_jvm` does
+- JNI jpy still needs libjvm loaded before `import jpy`. `jpyutil.init_jvm` does
   that (`jpyutil.py:502-508`). My first test imported `jpy` too early and got
   "symbol not found ... `_JNI_CreateJavaVM`". Deephaven imports `jpy` only after
   `init_jvm`, so it is not affected.
@@ -173,15 +173,15 @@ in Deephaven's own public APIs.
 
 Options:
 
-- **Two jars, the launcher picks one (recommended).** Compile against the C jar
+- **Two jars, the launcher picks one (recommended).** Compile against the JNI jar
   (Java 11 class files; JDK 21 `javac` can read them). Ship the FFM jar in the
   application distribution, outside the generated class path, for example
-  `lib/jpy-ffm/`. Ship the C jar the same way under `lib/jpy-c/`. The start
+  `lib/jpy-ffm/`. Ship the JNI jar the same way under `lib/jpy-c/`. The start
   script appends one of them. Today the class path is a fixed list baked into
   the script (`buildSrc/src/main/resources/unixStartScript.txt:170`), so the
   template needs a small edit and Gradle needs a detached configuration for the
   FFM jar (see the Gradle gotcha in section 1).
-- **Shading or relocating one jar.** The C jar cannot be relocated: its JNI
+- **Shading or relocating one jar.** The JNI jar cannot be relocated: its JNI
   symbols are `Java_org_jpy_PyLib_*` and the C code looks up `org/jpy/...` by
   name. The FFM jar can be relocated technically (pure Java). But Deephaven's 97
   files compile against `org.jpy` names, so a relocated FFM would need a second
@@ -194,11 +194,11 @@ Options:
   (`engine/table/src/main/java/io/deephaven/engine/context/QueryCompilerImpl.java:954`),
   and the bootstrap would have to keep the two in sync. Re-exec'ing the JVM
   doubles startup. Rejected.
-- **A hybrid multi-release jar (future option).** Base `org/jpy/*` = C classes
+- **A hybrid multi-release jar (future option).** Base `org/jpy/*` = JNI classes
   (v55). `META-INF/versions/25/org/jpy/*` = FFM classes plus a `PyLib`/`DL` that
   dispatch on the kind of `jpy.jpyLib` (`.so` = JNI natives, `.py` = FFM). JNI
   natives bind lazily by name, so one `PyLib` class can declare them and only
-  call them in C mode. One jar, any JDK, JDK 21 `javac` still reads the base
+  call them in JNI mode. One jar, any JDK, JDK 21 `javac` still reads the base
   classes, and no launcher class path logic. It needs real jpy work, and
   multi-release jars on Deephaven's class path, in its shading and in IDEs are
   untested here.
@@ -226,9 +226,9 @@ Python side guessing differently from the jar.
 
 1. `JPY_BACKEND=jni` or `ffm` wins.
 2. Use FFM if CPython >= 3.12 and the FFM backend is installed and one of these
-   holds: the JDK is >= 25, or the Python is free-threaded, or no C backend is
-   installed (for example Python 3.15 before C wheels exist).
-3. Otherwise use C.
+   holds: the JDK is >= 25, or the Python is free-threaded, or no JNI backend is
+   installed (for example Python 3.15 before JNI wheels exist).
+3. Otherwise use JNI.
 
 On free-threaded Python with JDK < 25, neither backend works. FFM fails with a
 clear `UnsupportedClassVersionError` (see the forced case in section 6).
@@ -240,9 +240,9 @@ should pick the vmoptions file. Today `start_jvm.py:52` always uses
 `dh-default.vmoptions`, which holds `-XX:GCLockerRetryAllocationCount=128`, and
 the embedded-server jars only get `createVmOptions`, not `createVmOptions25`
 (`py/embedded-server/java-runtime/build.gradle:36-41`). The jars directory must
-hold only the C jar, or none. With the FFM backend, `create_jvm` puts its
+hold only the JNI jar, or none. With the FFM backend, `create_jvm` puts its
 bundled jar first unless the first jpy jar is already FFM
-(`ffm/python/jpy.py:232-265`). With the C backend, an FFM jar earlier on the
+(`ffm/python/jpy.py:232-265`). With the JNI backend, an FFM jar earlier on the
 class path would shadow the C `PyLib`. `deephaven_server/jars` is globbed in
 filesystem order (`start_jvm.py:29-30,109`), so with both jars there the result
 would depend on order.
@@ -271,10 +271,10 @@ and `deephaven-server-docker/contexts/server-base/requirements.txt:7`
 
 | | A. Two builds/images | B. Dual-backend `jpy` 3.x + launcher selection | C. B plus a hybrid multi-release jar |
 |---|---|---|---|
-| jpy work | none beyond FFM; FFM wheel under its own dist name | per-CPython wheels that also carry the C build in `_jpy_backends/jni`; `py3-none-any` FFM wheel; shims + selector (~80 lines, prototyped) | B plus a `PyLib`/`DL` that dispatch JNI vs FFM, a multi-release jar build, both CI matrices on one artifact |
+| jpy work | none beyond FFM; FFM wheel under its own dist name | per-CPython wheels that also carry the JNI build in `_jpy_backends/jni`; `py3-none-any` FFM wheel; shims + selector (~80 lines, prototyped) | B plus a `PyLib`/`DL` that dispatch JNI vs FFM, a multi-release jar build, both CI matrices on one artifact |
 | Deephaven work | second server tarball, second image tag, second embedded-server wheel or extra, release + test matrix x2 | start script picks jar + vmoptions + exports `JPY_BACKEND`; `start_jvm` picks before `jpyutil`; `JpyInit` passes `JPY_BACKEND` to the subprocess; Gradle ships two jars outside the generated class path; requirements `jpy>=3` | `start_jvm`/`JpyInit` changes only; jar ships as today |
 | User experience | must pick the right artifact; wrong pick fails at start | one artifact; auto with `JPY_BACKEND` override | one artifact; auto |
-| Risk | low code risk, high support cost; dist naming still needed | moderate: shell logic in the start script; shims must stay small | higher: multi-release jars in shading/IDEs/javac untested; C and FFM release cadences tied together |
+| Risk | low code risk, high support cost; dist naming still needed | moderate: shell logic in the start script; shims must stay small | higher: multi-release jars in shading/IDEs/javac untested; JNI and FFM release cadences tied together |
 | Effort | S in code, L in release ops | M (jpy S-M, Deephaven M) | L |
 
 Option A still has to solve the PyPI name problem. If the FFM wheel is
@@ -285,13 +285,13 @@ fail at JVM start. Option A therefore needs the FFM wheel under its own dist
 name, or Deephaven pins `jpy<3` and users switch by hand.
 
 The plan's "dual-track release" decision (`FFM_JPY_PLAN.md:28`) still holds
-under B. The JNI line stays maintained, and its C build goes into the
+under B. The JNI line stays maintained, and its JNI build goes into the
 `_jpy_backends/jni` part of the 3.x cp wheels.
 
 **Recommendation: B.** It keeps the selection in one place on each side, Python
 by `_jpy_select` and Java by the start script plus `JpyInit`. The prototype
 proves it, and it keeps PyPI `jpy` 3.x safe for older Deephaven releases on
-JDK < 25. Those keep getting the C backend automatically, with one exception
+JDK < 25. Those keep getting the JNI backend automatically, with one exception
 (below). Treat C as a follow-up if the start-script logic proves fragile. Do not
 publish the FFM-only wheel as PyPI `jpy` 3.x.
 
@@ -299,7 +299,7 @@ One gap in B for old Deephaven releases: Java-first on JDK 25 with Python 3.12+.
 Their class path has the C 2.1.0 jar, but an unprompted dispatcher would pick
 FFM from `JAVA_HOME` and report `jpy.py` as `jpyLib`. Those releases already
 fail on JDK 25 because of the GCLocker flag unless the user overrides
-`JAVA_OPTS`. If that matters, the dispatcher's auto rule could prefer C when it
+`JAVA_OPTS`. If that matters, the dispatcher's auto rule could prefer JNI when it
 runs as a non-interactive `introspect.py` subprocess with no `JPY_BACKEND`. Not
 prototyped.
 
@@ -307,12 +307,12 @@ prototyped.
 
 Everything is in the scratchpad's `dual/` directory: new uv venvs `v311`,
 `v312`, `v313t` (and `naive`, `t*` for packaging checks). No existing venv was
-touched. Inputs: the C jpy 2.1.0 cp311/cp312 wheels from the uv cache, the
-FFM wheel and jar from `ffm/build/dist`, the C jar
+touched. Inputs: the JNI jpy 2.1.0 cp311/cp312 wheels from the uv cache, the
+FFM wheel and jar from `ffm/build/dist`, the JNI jar
 `~/.gradle/caches/.../org.jpyconsortium/jpy/2.1.0/.../jpy-2.1.0.jar`, and JDKs
 21.0.11 and 25.0.3 (Temurin, sdkman).
 
-The prototype named the C backend `c`, as a `JPY_BACKEND` value and as the
+The prototype named the JNI backend `c`, as a `JPY_BACKEND` value and as the
 `_jpy_backends/c` folder. The plan now uses `jni` for both. The commands and
 outputs below are kept as they were recorded.
 
@@ -373,7 +373,7 @@ does when both are named `jpy`), and the multi-release jar.
 ## 7. Second prototype, in the branch (2026-12-04)
 
 The §6 prototype is gone. This one is in `ffm/dual/`, built from this branch:
-the C jar from `mvn package` (`target/jpy-2.3.0-SNAPSHOT.jar`), the C modules
+the JNI jar from `mvn package` (`target/jpy-2.3.0-SNAPSHOT.jar`), the JNI modules
 from `python setup.py build_ext` (3.11 and 3.12), and the FFM classes from
 `ffm/build.sh`. `ffm/dual/package.py` makes one wheel per CPython, for
 example `jpy-3.0.0.dev0-cp312-cp312-macosx_11_0_arm64.whl`, installed with uv
@@ -384,7 +384,7 @@ Changes from §2 and §6:
 - The backend names are `jni` and `ffm`, and the folders `_jpy_backends/jni/`
   and `_jpy_backends/ffm/`.
 - One `jpyutil.py` with a `backend=` argument replaces the `jpyutil` shim.
-  The C and FFM `jpyutil.py` differ only in the `initPyLib` arguments.
+  The JNI and FFM `jpyutil.py` differ only in the `initPyLib` arguments.
 - The choice happens in `jpyutil.init_jvm` or `write_config_files`, or on the
   first `import jpy`, not on `import jpyutil`.
 - Both jars map `jpy.jpyLib` and `jpy.jdlLib` to their own backend
@@ -424,9 +424,9 @@ files `setup.py` runs): 154/154 in each of 3.12 JDK 25 `jni`, 3.12 JDK 25
 The FFM JUnit tests (`ffm/junit.sh`, 3.12) still pass 81/81 after the
 `PyLib` change. The C JUnit tests (`mvn test`, JDK 25, through the installed
 wheel with a config that names `_jpy_backends/ffm/jpy.py` and `jdl.py`) pass
-80 of 81 with `LifeCycleTest` skipped, as in jpy's own CI. So the C jar mapped
+80 of 81 with `LifeCycleTest` skipped, as in jpy's own CI. So the JNI jar mapped
 both paths to its own modules.
 
 Not covered: Linux and Windows, free-threaded and 3.13+ builds of the wheel,
 Deephaven, CI, a `py3-none-any` FFM-only
-wheel next to these, and upgrading from an installed C jpy 2.x wheel.
+wheel next to these, and upgrading from an installed JNI jpy 2.x wheel.

@@ -6,14 +6,14 @@ one build, JDK 25, macOS arm64 (`ffm/sweep.sh`). Linux and Windows are
 session 9. This note was approved on 2026-10-01; sections 11-15 were added
 since.
 
-## 1. Object model: the C jpy's classes, plus a real metaclass
+## 1. Object model: the JNI jpy's classes, plus a real metaclass
 
 Every Java class becomes a Python heap type built with
 `PyType_FromMetaclass`. Its Python base is the Python type of its Java
 superclass. Interfaces get `java.lang.Object` as base (bcdev/jpy#57).
 `java.lang.Object` and the primitive types derive from `jpy.JType`, a plain
 base class, so every Java class derives from `jpy.JType` exactly as in the
-C jpy. Deephaven relies on this: 8 `isinstance(obj, jpy.JType)` checks mean
+JNI jpy. Deephaven relies on this: 8 `isinstance(obj, jpy.JType)` checks mean
 "is this a Java object", and 44 files use `jpy.JType` as the type hint.
 
 **Decided 2026-10-01:** Java types are instances of a new metaclass,
@@ -22,7 +22,7 @@ C jpy. Deephaven relies on this: 8 `isinstance(obj, jpy.JType)` checks mean
 `__setattr__` are Java upcalls that delegate to `type`'s own slots for
 everything they do not handle.
 
-| expression | C jpy | FFM jpy |
+| expression | JNI jpy | FFM jpy |
 |---|---|---|
 | `type(java_obj)` | the Java class | same |
 | `issubclass(String, jpy.JType)` | True | same |
@@ -35,7 +35,7 @@ The only visible change is `type(T)`. It is the same pattern as
 `abc.ABCMeta` or `enum.EnumMeta`. Nothing in jpy's tests or in
 deephaven-core depends on `type(T) is type`.
 
-Why the C jpy has no working metaclass: its `JType` metatype derives from
+Why the JNI jpy has no working metaclass: its `JType` metatype derives from
 `object`, not `type`. The code built Java types as hand-filled static type
 structs and tried to switch their type to `JType` afterwards. Its own
 comment in `JType_InitSlots` says that crashed the interpreter, so the
@@ -47,7 +47,7 @@ The metaclass enables the improvements in §11.
 
 ## 2. All bridge state lives in Java, keyed by Python object address
 
-The C jpy stores state in C struct fields (`JPy_JObj.objectRef`,
+The JNI jpy stores state in C struct fields (`JPy_JObj.objectRef`,
 `JPy_JType.classRef`, ...). The FFM jpy never reads or writes a CPython
 struct. Instead, Java maps key everything by the Python object's address:
 
@@ -66,26 +66,26 @@ included. Session 1 confirms this on five interpreters.
 
 Consequence: "is this a Java object" means "has a table entry". A Python
 subclass of a Java type whose `__init__` calls the Java constructor counts as
-a Java object. In the C jpy it does not. This is a small deviation towards
+a Java object. In the JNI jpy it does not. This is a small deviation towards
 more permissive behavior.
 
-## 3. Type creation and resolution follow the C jpy's timing
+## 3. Type creation and resolution follow the JNI jpy's timing
 
 - `get_type(name)` resolves the type (constructors, methods, fields) and its
   superclasses. Super and component types are created unresolved, as in
-  current C jpy (`master`, 2.2.0-dev).
+  current JNI jpy (`master`, 2.2.0-dev).
 - Resolving a type creates, unresolved, the Python types of every parameter,
-  return and field type. This is eager, like the C jpy, and it is
+  return and field type. This is eager, like the JNI jpy, and it is
   observable: `jpy_typeres_test.py` checks `jpy.types` for them.
 - Unresolved types resolve on the first attribute access on an instance, as
-  in the C jpy, and also on the first class-level access to a Java member
+  in the JNI jpy, and also on the first class-level access to a Java member
   (improvement 2 in §11). Python's own introspection names (`T.__dict__`,
   `T.__name__`, `T.__mro__`, any `__dunder__`) do not resolve, which keeps
   the laziness `jpy_typeres_test.py` checks through `T.__dict__`.
 - Methods come from `Class.getMethods()` (public, inherited, no bridges).
   Fields come from `getDeclaredFields()` (public only): static finals become
   plain values in the type dict and instance fields become `jpy.JField`, as
-  in the C jpy. Static non-final fields, which the C jpy skips, are served
+  in the JNI jpy. Static non-final fields, which the JNI jpy skips, are served
   live (improvement 1 in §11).
 - The bridge writes its own dict entries (methods, constants, fields,
   `jclass`) through `type`'s setattr directly, bypassing `jpy.JTypeMeta`'s
@@ -121,7 +121,7 @@ the current `jpyutil.py` with one change: it passes the exact libpython path
 and an empty `jdl` path to `PyLibInitializer` (there is no `jdl` module).
 
 `create_jvm` puts the jar bundled in the wheel (`jpy-ffm.jar`) first on
-the class path, so its classes win over a C jpy jar the caller may still
+the class path, so its classes win over a JNI jpy jar the caller may still
 list. One exception (decided 2026-10-05): when the first jpy jar on the
 caller's class path is already an FFM jpy jar, for example
 `org.jpyconsortium:jpy` 3.x from Maven in an application such as Deephaven,
@@ -158,7 +158,7 @@ process. `JPY_PYTHON_LIB=process` forces the lookup on any POSIX Python;
 `ffm/tests/ffm_process_lookup_test.py` uses it. Windows Pythons always run
 from a `python3XX.dll`.
 
-Java-first still needs a libpython file, as with C jpy: there is no Python in
+Java-first still needs a libpython file, as with the JNI jpy: there is no Python in
 the process until Java loads one. `jpy.pythonLib=process` there fails with a
 clear message. CI runs the static case on Ubuntu's `/usr/bin/python3`, x64
 and arm64, Python-first only (`.github/workflows/ffm.yml`, job
@@ -172,19 +172,19 @@ and arm64, Python-first only (`.github/workflows/ffm.yml`, job
   name must stay dot-free, because type repr prints `tp_name` when
   `__module__` is `'builtins'`.
 - `tp_hash` returning -1 means "error" to CPython, so a Java `hashCode()` of
-  -1 becomes -2 (CPython's own convention). The C jpy returns -1 and
+  -1 becomes -2 (CPython's own convention). The JNI jpy returns -1 and
   triggers a `SystemError`.
 
-## 7. Known deviations from the C jpy (all deliberate)
+## 7. Known deviations from the JNI jpy (all deliberate)
 
-Small behavior differences that fix C jpy bugs. Feature-level gains are
+Small behavior differences that fix JNI jpy bugs. Feature-level gains are
 listed separately in §11.
 
-| C jpy | FFM jpy | why |
+| JNI jpy | FFM jpy | why |
 |---|---|---|
 | int argument overflow leaves an `OverflowError` pending | same truncated value, error cleared | a pending error surfaces later as `SystemError` |
 | `hashCode() == -1` breaks `hash()` | maps to -2 | see above |
-| a non-number assigned to a primitive array item stores -1, then raises `TypeError` | raises `TypeError`, item unchanged | C reports success with the error pending, so it only raises by luck; Python's own sequences leave the item alone |
+| a non-number assigned to a primitive array item stores -1, then raises `TypeError` | raises `TypeError`, item unchanged | The JNI jpy reports success with the error pending, so it only raises by luck; Python's own sequences leave the item alone |
 | failing `type_translations` callback returns None with an error pending | error propagates | same reason |
 | `PyLib.repr` failure returns null with the Python error still pending | returns null, error cleared | same reason |
 | `PyLib.pyDictContains` never releases the converted key | released | reference leak |
@@ -196,7 +196,7 @@ listed separately in §11.
 
 A Java lock guards type creation and resolution. If the lock is busy, the
 waiting thread releases the GIL while it waits (`Gil.PyAwareLock`), so the
-lock owner, which may need the GIL to finish, can always progress. The C jpy
+lock owner, which may need the GIL to finish, can always progress. The JNI jpy
 uses a `PyMutex` on free-threaded builds and relies on the GIL otherwise.
 
 ## 9. Open items owned by later sessions
@@ -213,7 +213,7 @@ which the plan had put in session 7.
 Done in session 7: `jpy.diag`, `jpy.VerboseExceptions` and Java cause
 chains (§14).
 
-Still open: the C jpy's diagnostic trace messages (§14).
+Still open: the JNI jpy's diagnostic trace messages (§14).
 
 ## 10. Found during session 1
 
@@ -222,13 +222,13 @@ was rebased onto `master` (2.2.0-dev). The C code was re-checked against
 `master`. Relevant changes were already matched or have now been applied:
 unresolved super types, `jclassname`, and the `type_translations` changes.
 
-## 11. Improvements over the C jpy
+## 11. Improvements over the JNI jpy
 
 Changes that make the FFM jpy strictly more capable. Each one is additive:
-code that works on the C jpy keeps working the same way.
+code that works on the JNI jpy keeps working the same way.
 
 1. **Public static non-final fields are visible and writable from Python,
-   live** (decided 2026-10-01). The C jpy skips them entirely, because its
+   live** (decided 2026-10-01). The JNI jpy skips them entirely, because its
    metatype hook never worked. Reads and writes go to the Java field itself,
    through the class (`T.counter`, `T.counter = 5`) and through instances
    (`obj.counter`), and through subclasses to the declaring class. Rules
@@ -236,21 +236,21 @@ code that works on the C jpy keeps working the same way.
    - A method, constant or instance field with the same name keeps the
      name, nearest class first, so nothing that resolves today changes.
    - `static final` fields stay plain values in the type dict, as in the
-     C jpy.
+     JNI jpy.
    - Private and protected fields stay invisible.
    - Writes use the strict typed conversion: a wrong Python type raises
      `ValueError` and leaves the field unchanged. Instance-field writes keep
-     the C jpy's lenient conversion for parity.
+     the JNI jpy's lenient conversion for parity.
 
    Covered by `ffm/tests/ffm_static_fields_test.py` (13 tests, run by
    `ffm/suite.py`; also passing on 3.14t).
 2. **Class-level access to a Java member resolves an unresolved type.** In
-   the C jpy, `jpy.get_type(name, resolve=False).someStaticMethod` raises
+   the JNI jpy, `jpy.get_type(name, resolve=False).someStaticMethod` raises
    `AttributeError` until some instance attribute was touched. Dunder
    introspection still does not resolve (see §3).
 3. **A Java holder that outlives a `jpy.byte_buffer` wrapper fails loudly**
    (decided 2026-10-01). Both jpys document the rule: the Python object must
-   outlive the Java ByteBuffer. In the C jpy, breaking it reads freed or
+   outlive the Java ByteBuffer. In the JNI jpy, breaking it reads freed or
    reused memory. In the FFM jpy, the buffer's memory lives in a shared
    `Arena` that is closed before `PyBuffer_Release`, so a late Java access
    throws `IllegalStateException`. If a Java thread still holds the segment
@@ -263,12 +263,12 @@ code that works on the C jpy keeps working the same way.
 
 ## 12. Buffer protocol on Java arrays: copy semantics, as measured
 
-Measured on the C jpy before porting (session 5), because reading
+Measured on the JNI jpy before porting (session 5), because reading
 `jpy_jarray.c` was not enough: it contains a disabled
 `GetPrimitiveArrayCritical` (pinning) path and an active
 `Get<Type>ArrayElements` path, which copies on HotSpot.
 
-| step | C jpy | FFM jpy |
+| step | JNI jpy | FFM jpy |
 |---|---|---|
 | first export of a Java array | copies it to native memory | same (`ArrayExports`) |
 | later exports | share that copy | same |
@@ -280,11 +280,11 @@ Measured on the C jpy before porting (session 5), because reading
 | formats | `B` (boolean), `H` (char), `b`, `h`, `i`, `q`, `f`, `d` | same |
 
 `ffm/tests/ffm_buffer_test.py` encodes this table, and those tests pass on
-both the C jpy and the FFM jpy. Implementation: native memory from a shared `Arena`
+both the JNI jpy and the FFM jpy. Implementation: native memory from a shared `Arena`
 per exported array, `MemorySegment.copy` both ways, slots `bf_getbuffer` and
 `bf_releasebuffer` on primitive-array types. No pinning, no JNI.
 
-Known C jpy bug kept for parity: the write-back at dealloc overwrites any
+Known JNI jpy bug kept for parity: the write-back at dealloc overwrites any
 change Java made to the array after the first export. Fixing it (for
 example, writing back when the last writable view is released) is a
 candidate improvement, not yet decided.
@@ -296,8 +296,8 @@ scope, or degrades into an unbounded pin. See the plan doc.
 
 `jpy.byte_buffer(obj)` wraps a Python object's contiguous buffer as a
 read-only direct `java.nio.ByteBuffer` through `MemorySegment.asByteBuffer`
-(the C jpy uses JNI's `NewDirectByteBuffer`). The `Py_buffer` is released
-when the wrapper is deallocated, as in the C jpy. Access after that throws
+(the JNI jpy uses JNI's `NewDirectByteBuffer`). The `Py_buffer` is released
+when the wrapper is deallocated, as in the JNI jpy. Access after that throws
 (§11 item 3).
 
 ## 13. Java to Python: org.jpy.PyLib on FFM (session 6)
@@ -325,7 +325,7 @@ boolean)`, the `KeyError` and `StopIteration` constructors,
 `org.jpy.ffm.JpyJavaApiAccess` as hooks, so `org.jpy`'s public API does not grow.
 
 Each entry point takes the GIL with `PyGILState_Ensure` and refuses with a
-`RuntimeException` while the interpreter is finalizing, as the C jpy's
+`RuntimeException` while the interpreter is finalizing, as the JNI jpy's
 `JPy_BEGIN_GIL_STATE` does. A pending Python error is read and translated
 while the GIL is still held.
 
@@ -339,26 +339,26 @@ Python-first and Java-first both work:
 | `PyLib.stopPython` | does nothing (Java does not own Python) | `Bootstrap.uninstall`, then `Py_Finalize` |
 
 `jpy.jpyLib` names `jpy.py`. Its directory goes on `sys.path`, the way the
-C jpy uses the directory of its extension module. Java-first, the
+JNI jpy uses the directory of its extension module. Java-first, the
 interpreter finds its standard library through `PYTHONHOME`
 (`ffm/junit.sh` sets it from the chosen Python's `sys.base_prefix`).
 
 Ported details worth knowing:
 - `executeScript` compiles the file's bytes with its name
-  (`Py_CompileStringExFlags`, then `PyEval_EvalCode`). The C jpy hands a
+  (`Py_CompileStringExFlags`, then `PyEval_EvalCode`). The JNI jpy hands a
   `FILE*` to `PyRun_File`. The parse is the same, coding cookie included,
   and so are tracebacks, with no C runtime `FILE*` crossing the boundary.
 - Embedded mode replaces `sys.stdout` and `sys.stderr` with a module
-  `jpy_stdout` whose `write` prints to the process's stdout, as the C jpy
+  `jpy_stdout` whose `write` prints to the process's stdout, as the JNI jpy
   does. The module is written in Python here.
 - `getCurrentGlobals`/`getCurrentLocals` use `PyEval_GetFrameGlobals` and
-  `PyEval_GetFrameLocals` on 3.13+, like the C jpy.
+  `PyEval_GetFrameLocals` on 3.13+, like the JNI jpy.
 - A Java `OutOfMemoryError` while allocating a Java array for Python
   (`jpy.array`, sequence arguments) raises Python's `MemoryError`, as JNI's
-  failing `New<Type>Array` does in the C jpy. `jpy_cleanup_thread_test.py`
+  failing `New<Type>Array` does in the JNI jpy. `jpy_cleanup_thread_test.py`
   checks it.
 
-**Restarting Python is the application's responsibility, as in the C jpy.**
+**Restarting Python is the application's responsibility, as in the JNI jpy.**
 `PyLib.stopPython` documents that every PyObject must be released first and
 that jpy cannot enforce it, and that restarting can crash (bcdev/jpy#70).
 jpy's CI therefore runs the JUnit tests with `-Djpy.stopIsNoOp=true`
@@ -367,26 +367,26 @@ skips. `ffm/junit.sh` does the same. Without the flag, jpy's own test rule
 `TestStatePrinter` runs `System.gc()` after `stopPython`, the next
 `startPython` starts a new cleanup thread, and that thread decRefs objects
 from the old interpreter. That aborts the FFM jpy, and `TestStatePrinter`'s
-own comment says it makes the C jpy crash too. Decided 2026-10-01: no
+own comment says it makes the JNI jpy crash too. Decided 2026-10-01: no
 mechanism that drops pointers at stop to make restarts survivable. It would
 trade the crash for a leak and still not cover threads that are mid-call,
 so it would suggest restarts are safe when they are not.
 
 `EmbeddableTestJunit` is not run: Maven does not run it either (its name
-does not match surefire's patterns), and it fails on the C jpy too, because
+does not match surefire's patterns), and it fails on the JNI jpy too, because
 `EmbeddableTest.assertFalse` throws when its argument is false.
 
 ## 14. Java exceptions in Python, jpy.diag (session 7)
 
-A Java exception becomes a Python `RuntimeError`, as in the C jpy's
+A Java exception becomes a Python `RuntimeError`, as in the JNI jpy's
 `JPy_HandleJavaException`. Its message is `Throwable.toString()`. With
-`jpy.VerboseExceptions.enabled = True`, the message is the C jpy's verbose
+`jpy.VerboseExceptions.enabled = True`, the message is the JNI jpy's verbose
 format: `toString()`, one `\tat <frame>` line per frame, then each cause
 as `caused by <toString()>` with its frames, where frames shared with the
 enclosing exception become `\t... N more`.
 
 Stack traces need one adjustment. A JNI call starts a fresh Java stack, so
-in the C jpy the trace ends at the called method. The FFM jpy calls through
+in the JNI jpy the trace ends at the called method. The FFM jpy calls through
 its own code and reflection, so those frames sit at the bottom of every
 trace. `JavaErrors.callerFrames` cuts each trace in the chain at the first
 `org.jpy.ffm` frame from the top, along with the reflection frames just
@@ -395,15 +395,15 @@ against the exact messages written in jpy's `jpy_exception_test.py`, which
 itself only checks for "java.lang.NullPointerException".
 
 `jpy.diag` and `jpy.VerboseExceptions` are small classes in `jpy.py` with
-the C jpy's names, constants and checks: `flags` takes an int (else
-`ValueError`), `enabled` takes a bool (else `ValueError`, with the C jpy's
+the JNI jpy's names, constants and checks: `flags` takes an int (else
+`ValueError`), `enabled` takes a bool (else `ValueError`, with the JNI jpy's
 message, which says 'flags'), and the `F_*` constants are read-only. The
 values live in Java: the diag flags are the same variable as
-`org.jpy.PyLib.Diag.getFlags/setFlags`, as `JPy_DiagFlags` is in the C jpy.
+`org.jpy.PyLib.Diag.getFlags/setFlags`, as `JPy_DiagFlags` is in the JNI jpy.
 Set before the JVM exists, they are handed to Java by `create_jvm`.
 
 Gap: any nonzero diag flag prints a Java exception's stack trace to stderr
-when it crosses into Python, as the C jpy's `ExceptionDescribe` does. The C
+when it crosses into Python, as the JNI jpy's `ExceptionDescribe` does. The C
 jpy also prints `printf` trace lines for type resolution, method matching,
 execution, memory, the JVM and errors. Those are not ported. Their text is
 debugging output, not API, and no test reads it.
@@ -434,9 +434,9 @@ types with `PyType_FromSpec` (heap types) and from the metaclass. The probe's
 
 Fixed to match (2026-10-01): Java types and jpy's own types are immutable
 (`T.x = 1` raises `TypeError`), so the bridge writes type dicts with
-`PyType_GetDict` and `PyType_Modified`, as the C jpy writes `tp_dict`.
-Primitive types have no `jclass`/`jclassname`. `jpy.JField` has the C repr,
-`str`, and `name`/`is_static`/`is_final`. The C docstrings of `jpy.JType`,
+`PyType_GetDict` and `PyType_Modified`, as the JNI jpy writes `tp_dict`.
+Primitive types have no `jclass`/`jclassname`. `jpy.JField` has the JNI jpy's repr,
+`str`, and `name`/`is_static`/`is_final`. The JNI jpy's docstrings of `jpy.JType`,
 `JOverloadedMethod`, `JMethod` and `JField`. The module no longer shows
 `Diag`, `os` or `sys`.
 

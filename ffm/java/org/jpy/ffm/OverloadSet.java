@@ -17,7 +17,7 @@ import static org.jpy.ffm.CPython.Py_None;
  * One jpy.JOverloadedMethod: all overloads of one name as seen from one
  * Java type's dict. Ports JOverloadedMethod_FindMethod{0},
  * JMethod_MatchPyArgs, the JType_MatchPyArgAs*Param scorers and
- * JMethod_InvokeMethod from the C jpy.
+ * JMethod_InvokeMethod from the JNI jpy.
  */
 final class OverloadSet {
 
@@ -405,7 +405,7 @@ final class OverloadSet {
 
     /**
      * JMethod_CreateJArgs. Work to do after the call (copying buffers back, releasing them) is
-     * added to 'after', the C jpy's JPy_ArgDisposer list.
+     * added to 'after', the JNI jpy's JPy_ArgDisposer list.
      */
     static Object[] javaArgs(JMethod m, MemorySegment args, boolean isVarArgsArray, List<Runnable> after) {
         Object[] jargs = new Object[m.paramCount];

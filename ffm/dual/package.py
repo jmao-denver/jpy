@@ -4,12 +4,12 @@ Builds a jpy wheel for one CPython that carries both backends:
     jpy.py, jdl.py            stand-ins that load the chosen backend's module (_jpy_select.load)
     jpyutil.py                jpy's jpyutil with a backend= switch
     _jpy_select.py            picks the backend: backend= argument, then JPY_BACKEND, then auto
-    _jpy_backends/jni/        the C extension modules jpy and jdl, and the C jar
+    _jpy_backends/jni/        the C extension modules jpy and jdl, and the JNI jar
     _jpy_backends/ffm/        the FFM jpy.py, a placeholder jdl.py, and the FFM jar
 
-Usage: python ffm/dual/package.py <C build dir> [version]
+Usage: python ffm/dual/package.py <JNI build dir> [version]
        e.g. python ffm/dual/package.py build/lib.macosx-11.0-arm64-cpython-312
-Needs: the C jar in target/ (mvn package), the FFM classes in ffm/build/classes (ffm/build.sh),
+Needs: the JNI jar in target/ (mvn package), the FFM classes in ffm/build/classes (ffm/build.sh),
 JAVA_HOME for the jar tool. Output in ffm/build/dist.
 """
 import base64
@@ -25,7 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DUAL = os.path.join(ROOT, 'ffm', 'dual')
 DIST = os.path.join(ROOT, 'ffm', 'build', 'dist')
 
-JDL_PY = '''"""Placeholder for the C jpy's 'jdl' module. The FFM jpy's org.jpy.DL uses FFM, so nothing loads this."""
+JDL_PY = '''"""Placeholder for the JNI jpy's 'jdl' module. The FFM jpy's org.jpy.DL uses FFM, so nothing loads this."""
 '''
 
 
@@ -48,7 +48,7 @@ def c_jar() -> str:
     jars = [j for j in glob.glob(os.path.join(ROOT, 'target', 'jpy-*.jar'))
             if not j.endswith(('-sources.jar', '-javadoc.jar'))]
     if len(jars) != 1:
-        sys.exit('expected one C jpy jar in target/, found %r' % jars)
+        sys.exit('expected one JNI jpy jar in target/, found %r' % jars)
     return jars[0]
 
 

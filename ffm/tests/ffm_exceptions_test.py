@@ -1,6 +1,6 @@
 """
 Exact formats for jpy.VerboseExceptions and the checks of jpy.diag and jpy.VerboseExceptions.
-jpy's own jpy_exception_test.py writes out the C jpy's exact verbose messages but only asserts
+jpy's own jpy_exception_test.py writes out the JNI jpy's exact verbose messages but only asserts
 that they contain "java.lang.NullPointerException"; this file asserts them in full. The FFM jpy
 calls Java through reflection, so it must cut the bridge's frames to match a JNI call's stack.
 """

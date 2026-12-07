@@ -6,7 +6,7 @@ import java.lang.foreign.ValueLayout;
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 
 /**
- * Copies between a Python buffer's memory and a Java primitive array (the C jpy's memcpy calls
+ * Copies between a Python buffer's memory and a Java primitive array (the JNI jpy's memcpy calls
  * around GetPrimitiveArrayCritical). Copies need no pinning: FFM copies into heap arrays directly.
  * Unaligned layouts, because a Python buffer's start address carries no alignment guarantee.
  */

@@ -32,7 +32,7 @@ final class JFieldInfo {
         return read(field, javaObject);
     }
 
-    /** Instance fields keep the C jpy's lenient write (JPy_AS_J* macros) for parity. */
+    /** Instance fields keep the JNI jpy's lenient write (JPy_AS_J* macros) for parity. */
     void set(Object javaObject, MemorySegment value) {
         write(field, javaObject, value);
     }

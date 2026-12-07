@@ -12,17 +12,17 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
  * The buffer protocol on Java primitive arrays (memoryview(java_array), np.frombuffer, ...),
- * with the C jpy's semantics (JArray_GetBufferProc / JArray_ReleaseBufferProc /
- * JArray_ReleaseJavaArrayElements), measured on the C jpy before porting:
+ * with the JNI jpy's semantics (JArray_GetBufferProc / JArray_ReleaseBufferProc /
+ * JArray_ReleaseJavaArrayElements), measured on the JNI jpy before porting:
  *
  * - The first export copies the Java array into native memory; every later export shares that
- *   copy. The C jpy gets the same effect from Get<Type>ArrayElements, which copies on HotSpot.
+ *   copy. The JNI jpy gets the same effect from Get<Type>ArrayElements, which copies on HotSpot.
  *   So a view is a snapshot: Java writes after the first export are not visible through it.
  * - Releasing a view copies nothing.
  * - When the Python wrapper is deallocated, the copy is written back to the Java array if any
  *   export was writable (JNI's mode 0 versus JNI_ABORT), then freed.
  *
- * No pinning and no JNI: a copy is all the C jpy does, and FFM copies to and from heap arrays.
+ * No pinning and no JNI: a copy is all the JNI jpy does, and FFM copies to and from heap arrays.
  */
 final class ArrayExports {
 
@@ -95,7 +95,7 @@ final class ArrayExports {
         CPython.incRef(self);
     }
 
-    /** bf_releasebuffer: the copy stays until the wrapper is deallocated, as in the C jpy. */
+    /** bf_releasebuffer: the copy stays until the wrapper is deallocated, as in the JNI jpy. */
     static void releaseBuffer(MemorySegment self) {
         synchronized (EXPORTS) {
             Export e = EXPORTS.get(self.address());

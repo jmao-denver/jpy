@@ -75,7 +75,7 @@ def build(jdk11: str, jdk25: str) -> str:
     abi = 'cpython-%d%d' % sys.version_info[:2]
     build_dirs = [d for d in glob.glob(os.path.join(ROOT, 'build', 'lib.*')) if d.endswith(abi) or d.endswith(abi + 't')]
     if len(build_dirs) != 1:
-        sys.exit('ffm/dual/ci.py: expected one C build directory for %s, found %r' % (abi, build_dirs))
+        sys.exit('ffm/dual/ci.py: expected one JNI build directory for %s, found %r' % (abi, build_dirs))
     proc = run([sys.executable, os.path.join(DUAL, 'package.py'), build_dirs[0]], dict(os.environ, JAVA_HOME=jdk25))
     if proc.returncode != 0:
         print(proc.stdout + proc.stderr)

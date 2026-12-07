@@ -3,7 +3,7 @@ package org.jpy.ffm;
 /**
  * Java exception to Python exception: JPy_HandleJavaException. Always a RuntimeError. Its message
  * is Throwable.toString(), or with jpy.VerboseExceptions.enabled, toString() plus the stack trace
- * and the cause chain in the C jpy's format.
+ * and the cause chain in the JNI jpy's format.
  */
 final class JavaErrors {
 
@@ -18,14 +18,14 @@ final class JavaErrors {
             return CPython.runtimeError("Java VM exception occurred, no message");
         }
         if (PyLibImpl.getDiagFlags() != 0) {
-            // the C jpy's ExceptionDescribe
+            // the JNI jpy's ExceptionDescribe
             t.printStackTrace();
         }
         return CPython.runtimeError(verbose ? verboseMessage(t) : t.toString());
     }
 
     /**
-     * The C jpy's verbose format: like printStackTrace, but "caused by " in lower case and no
+     * The JNI jpy's verbose format: like printStackTrace, but "caused by " in lower case and no
      * suppressed exceptions. A cause's frames shared with the frames of the exception it caused are
      * replaced by "\t... N more".
      */
@@ -54,7 +54,7 @@ final class JavaErrors {
     }
 
     /**
-     * The frames above the bridge. A JNI call starts a fresh Java stack, so the C jpy's traces end
+     * The frames above the bridge. A JNI call starts a fresh Java stack, so the JNI jpy's traces end
      * at the called method. Here the call comes through the bridge and reflection, so the frames of
      * the first org.jpy.ffm method from the top, and the reflection frames just above it, are cut.
      */

@@ -1,7 +1,7 @@
 #!/bin/zsh
-# Bridge micro-benchmark: runs ffm/bench/bench.py on the C jpy and on the FFM jpy, with the same
+# Bridge micro-benchmark: runs ffm/bench/bench.py on the JNI jpy and on the FFM jpy, with the same
 # Python and JDK, and prints ns per call for each case.
-# Usage: ffm/bench/run.sh   (C_JPY=<dir with the C jpy's jpy*.so, jdl*.so, jpyutil.py>, C_JPY_JAR=<its jar>)
+# Usage: ffm/bench/run.sh   (C_JPY=<dir with the JNI jpy's jpy*.so, jdl*.so, jpyutil.py>, C_JPY_JAR=<its jar>)
 here=${0:A:h}
 wt=${here:h:h}
 export JAVA_HOME="${JAVA_HOME:-$HOME/.sdkman/candidates/java/25.0.3-tem}"
@@ -12,7 +12,7 @@ classes=$wt/ffm/build/bench
 rm -rf $classes && mkdir -p $classes
 "$JAVA_HOME/bin/javac" --release 11 -Xlint:-options -cp $wt/ffm/build/classes -d $classes $here/bench/Bench.java || exit 1
 cd $wt
-echo "== C jpy ($C_JPY)"
+echo "== JNI jpy ($C_JPY)"
 PYTHONPATH=$C_JPY "$PYTHON" $here/bench.py $classes $C_JPY_JAR 2>&1 | grep -v WARNING
 echo "== FFM jpy"
 PYTHONPATH=$wt/ffm/python "$PYTHON" $here/bench.py $classes 2>&1 | grep -v WARNING

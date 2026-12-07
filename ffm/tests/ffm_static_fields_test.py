@@ -1,7 +1,7 @@
 """
-FFM jpy improvements over the C jpy (ffm/DESIGN.md section 11): the jpy.JTypeMeta metaclass,
+FFM jpy improvements over the JNI jpy (ffm/DESIGN.md section 11): the jpy.JTypeMeta metaclass,
 live public static non-final fields, and class-level resolution of unresolved types.
-The C jpy fails these tests by design; they live outside src/test/python for that reason.
+The JNI jpy fails these tests by design; they live outside src/test/python for that reason.
 """
 import unittest
 

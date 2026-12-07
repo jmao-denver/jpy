@@ -1,6 +1,6 @@
 """
 Builds the FFM jpy as a pure-Python wheel: jpy.py, jpyutil.py, jdl.py and jpy-ffm.jar at the top of
-site-packages, where the C jpy's jpy and jdl extension modules and jpyutil.py go today. Also writes the
+site-packages, where the JNI jpy's jpy and jdl extension modules and jpyutil.py go today. Also writes the
 jar on its own, for a Java build to use in place of org.jpyconsortium:jpy.
 
 Usage: python ffm/package.py [version]      (run ffm/ci.py build first; output in ffm/build/dist)
@@ -17,9 +17,9 @@ FFM = os.path.join(ROOT, 'ffm')
 DIST = os.path.join(FFM, 'build', 'dist')
 VERSION = sys.argv[1] if len(sys.argv) > 1 else '3.0.0.dev0'
 
-# The C jpy installs a 'jdl' extension module next to 'jpy', and Deephaven requires the two to be
+# The JNI jpy installs a 'jdl' extension module next to 'jpy', and Deephaven requires the two to be
 # siblings (io.deephaven.jpy.JpyConfig). The FFM jpy needs no jdl: org.jpy.DL calls dlopen through FFM.
-JDL_PY = '''"""Placeholder for the C jpy's 'jdl' module. The FFM jpy's org.jpy.DL uses FFM, so nothing loads this."""
+JDL_PY = '''"""Placeholder for the JNI jpy's 'jdl' module. The FFM jpy's org.jpy.DL uses FFM, so nothing loads this."""
 '''
 
 

@@ -1,6 +1,6 @@
 package org.jpy.ffm.fixtures;
 
-/** Static fields the C jpy cannot see from Python; the FFM jpy serves them live. */
+/** Static fields the JNI jpy cannot see from Python; the FFM jpy serves them live. */
 public class StaticFieldsFixture {
     public static int counter = 7;
     public static String label = "start";

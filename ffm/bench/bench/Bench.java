@@ -2,7 +2,7 @@ package bench;
 
 import org.jpy.PyObject;
 
-/** Java-side loops for the jpy bridge benchmark. Same source for the C jpy and the FFM jpy. */
+/** Java-side loops for the jpy bridge benchmark. Same source for the JNI jpy and the FFM jpy. */
 public class Bench {
 
     /** A trivial Java method for Python to call. */

@@ -12,8 +12,8 @@ import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 
 /**
- * POSIX dlopen/dlclose/dlerror through FFM: the C jpy's 'jdl' library (org_jpy_DL.c) without
- * compiled code. Windows has no dlopen, so every call is a no-op there, as in the C jpy.
+ * POSIX dlopen/dlclose/dlerror through FFM: the JNI jpy's 'jdl' library (org_jpy_DL.c) without
+ * compiled code. Windows has no dlopen, so every call is a no-op there, as in the JNI jpy.
  */
 public final class DynamicLinker {
 

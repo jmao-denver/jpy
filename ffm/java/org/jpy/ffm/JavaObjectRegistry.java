@@ -5,7 +5,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The Java objects wrapped by Python instances of Java types, keyed by the
- * Python object's address. Replaces the C jpy's JPy_JObj.objectRef field:
+ * Python object's address. Replaces the JNI jpy's JPy_JObj.objectRef field:
  * the entry is added when the instance is created or initialized and removed
  * in its tp_dealloc, so an address is never reused while its entry exists.
  */

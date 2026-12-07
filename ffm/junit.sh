@@ -19,7 +19,7 @@ fi
 export PYTHONHOME="${PYTHONHOME:-$("$PYTHON" -c 'import sys; print(sys.base_prefix)')}"
 
 # What Maven runs: surefire's default includes (**/*Test.java), so not EmbeddableTestJunit or
-# UseCases. EmbeddableTestJunit fails on the C jpy too: EmbeddableTest.assertFalse throws when its
+# UseCases. EmbeddableTestJunit fails on the JNI jpy too: EmbeddableTest.assertFalse throws when its
 # argument is false.
 if (( $# == 0 )); then
     set -- org.jpy.JavaReflectionTest org.jpy.LifeCycleTest org.jpy.PyLibTest org.jpy.PyLibWithSysPathTest \

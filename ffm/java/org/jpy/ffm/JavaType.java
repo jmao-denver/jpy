@@ -4,7 +4,7 @@ import java.lang.foreign.MemorySegment;
 
 /**
  * Java-side state for one bridged Java type. The matching Python type object
- * is {@link #pyType}; this class holds what the C jpy stored in JPy_JType.
+ * is {@link #pyType}; this class holds what the JNI jpy stored in JPy_JType.
  */
 public final class JavaType {
     public final Class<?> clazz;
@@ -27,7 +27,7 @@ public final class JavaType {
 
     /**
      * Public static non-final fields declared by this type, served live by
-     * jpy.JTypeMeta (class access) and the instance slots. The C jpy skips
+     * jpy.JTypeMeta (class access) and the instance slots. The JNI jpy skips
      * these fields entirely. Filled during resolution.
      */
     final java.util.Map<String, java.lang.reflect.Field> staticFields = new java.util.HashMap<>();

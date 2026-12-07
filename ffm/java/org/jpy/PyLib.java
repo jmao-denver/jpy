@@ -48,7 +48,7 @@ import static org.jpy.PyLibConfig.*;
  * jpy API clients should first call {@link #isPythonRunning()} in order to check if a Python interpreter is already available.
  * If not, {@link #startPython(String...)} must be called before any other jpy API is used.
  * <p>
- * <i>FFM jpy: the same class as the C jpy's, with the former native methods implemented in Java through
+ * <i>FFM jpy: the same class as the JNI jpy's, with the former native methods implemented in Java through
  * {@link PyLibImpl} (ported from {@code src/main/c/jni/org_jpy_PyLib.c}). {@code jpy.pythonLib} names the
  * libpython to load; {@code jpy.jpyLib} names the pure-Python {@code jpy.py}, whose directory goes on
  * {@code sys.path}.</i>

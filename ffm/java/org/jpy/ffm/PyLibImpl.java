@@ -26,7 +26,7 @@ import static org.jpy.ffm.CPython.Py_True;
 
 /**
  * The bodies of org.jpy.PyLib's former native methods, ported from org_jpy_PyLib.c. Pointers are
- * PyObject* addresses as Java longs, exactly as in the C jpy. Each entry point takes the GIL itself
+ * PyObject* addresses as Java longs, exactly as in the JNI jpy. Each entry point takes the GIL itself
  * (JPy_BEGIN_GIL_STATE) and turns a pending Python error into a Java exception
  * (PyLib_HandlePythonException).
  */
@@ -210,7 +210,7 @@ public final class PyLibImpl {
     /**
      * Turns a failure inside an entry point into the Java exception to throw. A bridge conversion
      * error (PyRaise) becomes a Python error first, so the caller sees the same
-     * "Error in Python interpreter" message the C jpy produces from its Python-side errors.
+     * "Error in Python interpreter" message the JNI jpy produces from its Python-side errors.
      */
     private static RuntimeException fail(Throwable t) {
         if (t instanceof CPython.PyRaise || t instanceof CPython.PyErrAlreadySet) {
@@ -277,7 +277,7 @@ public final class PyLibImpl {
         }
     }
 
-    /** Py_DecodeLocale; the C jpy rejects 256 characters or more (its static buffer size). Never freed. */
+    /** Py_DecodeLocale; the JNI jpy rejects 256 characters or more (its static buffer size). Never freed. */
     private static MemorySegment decodeLocale(String s) {
         if (s == null || s.length() >= 256) {
             return null;
@@ -308,7 +308,7 @@ public final class PyLibImpl {
             } catch (Throwable t) {
                 throw CPython.rethrow(t);
             }
-            // Py_Initialize already sets sys.argv to [''], what PySys_SetArgvEx(0, NULL, 0) did for the C jpy.
+            // Py_Initialize already sets sys.argv to [''], what PySys_SetArgvEx(0, NULL, 0) did for the JNI jpy.
             redirectStdOut();
             pyInit = isInitialized();
             try {
@@ -392,7 +392,7 @@ public final class PyLibImpl {
     }
 
     /**
-     * PyLib_RedirectStdOut: in embedded mode the C jpy replaces sys.stdout and sys.stderr with a
+     * PyLib_RedirectStdOut: in embedded mode the JNI jpy replaces sys.stdout and sys.stderr with a
      * module 'jpy_stdout' whose write() prints to the process's stdout. Kept for parity, written in
      * Python instead of C.
      */
@@ -462,7 +462,7 @@ public final class PyLibImpl {
     }
 
     /**
-     * The C jpy hands a FILE* to PyRun_File. Here the bytes are compiled with the file name, which
+     * The JNI jpy hands a FILE* to PyRun_File. Here the bytes are compiled with the file name, which
      * is the same parse (coding cookie and BOM included) and gives the same tracebacks.
      */
     public static long executeScript(String file, int start, Object globals, Object locals) throws FileNotFoundException {
@@ -551,7 +551,7 @@ public final class PyLibImpl {
             } catch (RuntimeException e) {
                 error = e instanceof CPython.PyRaise || e instanceof CPython.PyErrAlreadySet ? fail(e) : e;
             } finally {
-                // As in the C jpy, the copy-back also runs when the code raised.
+                // As in the JNI jpy, the copy-back also runs when the code raised.
                 if (copyGlobals) {
                     dictToMap(pyGlobals, (Map<?, ?>) jGlobals);
                 }
@@ -604,7 +604,7 @@ public final class PyLibImpl {
 
     /**
      * copyPythonDictToJavaMap: converts every entry first and only then replaces the map's
-     * contents. A conversion failure leaves the map unchanged; the C jpy ignores that failure too.
+     * contents. A conversion failure leaves the map unchanged; the JNI jpy ignores that failure too.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static void dictToMap(MemorySegment dict, Map map) {
@@ -798,7 +798,7 @@ public final class PyLibImpl {
     }
 
     /**
-     * As the C jpy: an object whose count is already 0 or less is skipped, because a decRef would
+     * As the JNI jpy: an object whose count is already 0 or less is skipped, because a decRef would
      * drive it negative or free it twice. That only happens after a double decRef elsewhere.
      */
     private static void checkedDecRef(String fn, long pointer) {
@@ -818,7 +818,7 @@ public final class PyLibImpl {
     // Values
     // ------------------------------------------------------------------
 
-    /** JPy_AS_CLONG, cast to int: overflow beyond 32 bits truncates, as in the C jpy. */
+    /** JPy_AS_CLONG, cast to int: overflow beyond 32 bits truncates, as in the JNI jpy. */
     public static int getIntValue(long pointer) {
         return (int) getLongValue(pointer);
     }
@@ -975,7 +975,7 @@ public final class PyLibImpl {
         }
     }
 
-    /** Unlike str(), a failing repr returns null without an exception, as in the C jpy. */
+    /** Unlike str(), a failing repr returns null without an exception, as in the JNI jpy. */
     public static String repr(long pointer) {
         try (Gil.Ensured g = gil()) {
             try {
@@ -1014,7 +1014,7 @@ public final class PyLibImpl {
 
     /**
      * PyObject_RichCompare, not PyObject_RichCompareBool: the latter returns true for the same
-     * object without calling __eq__, and the C jpy deliberately delegates to __eq__.
+     * object without calling __eq__, and the JNI jpy deliberately delegates to __eq__.
      */
     public static boolean eq(long pointer, Object other) {
         try (Gil.Ensured g = gil()) {
@@ -1231,7 +1231,7 @@ public final class PyLibImpl {
         MemorySegment callable = getAttr(o, name);
         try {
             if (!CPython.isCallable(callable)) {
-                // The C jpy calls PyLib_HandlePythonException here with no error set, so nothing is
+                // The JNI jpy calls PyLib_HandlePythonException here with no error set, so nothing is
                 // thrown: the call returns 0 (callAndReturnObject) or null (callAndReturnValue).
                 return NULL;
             }

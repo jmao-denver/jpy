@@ -56,7 +56,7 @@ class ClasspathTest(unittest.TestCase):
         self.assertEqual(self.classpath(self.c), SEP.join([self.bundled, self.c]))
 
     def test_c_jar_before_ffm_jar_gets_bundled_jar_first(self):
-        # the JVM would load the C jpy's org.jpy.PyLib from the first jar
+        # the JVM would load the JNI jpy's org.jpy.PyLib from the first jar
         self.assertEqual(self.classpath(self.c, self.ffm), SEP.join([self.bundled, self.c, self.ffm]))
 
     def test_no_jpy_jar_gets_bundled_jar_first(self):

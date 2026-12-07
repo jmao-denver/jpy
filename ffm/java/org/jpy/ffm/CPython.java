@@ -74,7 +74,7 @@ public final class CPython {
     public static final int Py_tp_getset = 73;
 
     public static final long Py_TPFLAGS_DISALLOW_INSTANTIATION = 1L << 7;
-    /** Type attributes cannot be set or deleted from Python, like the C jpy's static types. Not inherited. */
+    /** Type attributes cannot be set or deleted from Python, like the JNI jpy's static types. Not inherited. */
     public static final long Py_TPFLAGS_IMMUTABLETYPE = 1L << 8;
     public static final long Py_TPFLAGS_BASETYPE = 1L << 10;
 
@@ -224,7 +224,7 @@ public final class CPython {
     static final MethodHandle PyType_Modified = dc("PyType_Modified", FunctionDescriptor.ofVoid(ADDRESS));
 
     /**
-     * Puts an entry into a type's own dict, as the C jpy does with tp_dict. Works on immutable
+     * Puts an entry into a type's own dict, as the JNI jpy does with tp_dict. Works on immutable
      * types, where setattr raises TypeError, and bypasses jpy.JTypeMeta's hook. PyType_Modified
      * drops CPython's attribute cache for the type.
      */
@@ -245,7 +245,7 @@ public final class CPython {
     static final MethodHandle PyErr_NoMemory = dc("PyErr_NoMemory", FunctionDescriptor.of(ADDRESS));
 
     /**
-     * A new Java array, or Python's MemoryError if the JVM is out of heap. The C jpy raises
+     * A new Java array, or Python's MemoryError if the JVM is out of heap. The JNI jpy raises
      * MemoryError when JNI's New&lt;Type&gt;Array fails, so the same Java error must not surface
      * as a RuntimeError here.
      */

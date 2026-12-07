@@ -7,7 +7,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * GIL handling. Two directions:
  * - {@link #ensure()}: a Java thread that must call into Python takes the GIL.
  * - {@link #release()}: code that already holds the GIL (every upcall) drops it
- *   while running Java, like the C jpy's Py_BEGIN_ALLOW_THREADS around each
+ *   while running Java, like the JNI jpy's Py_BEGIN_ALLOW_THREADS around each
  *   Java call. Without it, a Java method that calls back into Python from
  *   another thread deadlocks.
  */

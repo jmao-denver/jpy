@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Runs the two-backend jpy matrix on this Mac: Python-first (pyfirst.py) and Java-first (JavaFirst.java)
 # against the venvs ffm/build/venvs/dual-3.12 and dual-3.11, with JDK 21 and 25.
-# Build first: mvn package (C jar), python setup.py build_ext (C modules), ffm/build.sh,
+# Build first: mvn package (JNI jar), python setup.py build_ext (C modules), ffm/build.sh,
 # ffm/dual/package.py, then install each wheel into its venv.
 # Usage: ffm/dual/experiment.sh
 cd "$(dirname "$0")/../.."
@@ -55,7 +55,7 @@ javafirst() {  # label config-backend jar
         -Djpy.config=$dir/jpyconfig.properties $ROOT/ffm/dual/JavaFirst.java 2>&1 \
         | grep -E '^python jpy|Exception|Error' | head -1 | sed "s|$SP/||g"
 }
-javafirst "C jar, config auto (JDK25)"    auto $CJAR
-javafirst "C jar, config --backend jni"   jni  $CJAR
+javafirst "JNI jar, config auto (JDK25)"    auto $CJAR
+javafirst "JNI jar, config --backend jni"   jni  $CJAR
 javafirst "FFM jar, config auto (JDK25)"  auto $FJAR
 javafirst "FFM jar, config --backend jni" jni  $FJAR
