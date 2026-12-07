@@ -44,8 +44,8 @@ jobs:
             **/hs_err_pid*.log
           if-no-files-found: ignore
 
-  # A jpy wheel that carries both backends (ffm/dual): built from this commit, installed, then checked
-  # with JDK 21 and 25. Python 3.11 has the JNI backend only.
+  # A jpy wheel that carries both backends (ffm/dual): built from this commit (the JNI backend with JDK 11,
+  # as jpy's release builds), installed, then checked with JDK 21 and 25. Python 3.11 has the JNI backend only.
   dual-backend:
     name: ${{ matrix.os }} / Python ${{ matrix.python }} / two-backend wheel
     runs-on: ${{ matrix.os }}
@@ -65,6 +65,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: |
+            11
             21
             25
 

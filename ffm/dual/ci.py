@@ -5,8 +5,9 @@ through the installed wheel on each backend, and Java starting Python from eithe
 The portable form of ffm/dual/experiment.sh and suite.sh.
 
 Usage: python ffm/dual/ci.py
-Needs: Maven, numpy, setuptools and wheel in this Python, and two JDKs: JDK 21 and JDK 25+. They are
-found in JDK21_HOME and JDK25_HOME, else in setup-java's JAVA_HOME_21_<arch> and JAVA_HOME_25_<arch>.
+Needs: Maven, numpy, setuptools and wheel in this Python, and three JDKs: JDK 11 builds the JNI backend,
+as jpy's release builds do; JDK 21 and 25+ run the checks. They are found in JDK11_HOME, JDK21_HOME
+and JDK25_HOME, else in setup-java's JAVA_HOME_<feature>_<arch>.
 Installs the wheel into this Python, so run it in a throwaway environment. Exit code 0 only if every
 check passed.
 """
@@ -53,9 +54,9 @@ def run(cmd: list[str], env: Optional[dict[str, str]] = None, cwd: str = ROOT) -
                           shell=os.name == 'nt' and cmd[0] == 'mvn')
 
 
-def build(jdk21: str, jdk25: str) -> str:
-    """The C jar and modules (JDK 21), the FFM classes (JDK 25), then the wheel. Returns its path."""
-    c_env = dict(os.environ, JAVA_HOME=jdk21)
+def build(jdk11: str, jdk25: str) -> str:
+    """The C jar and modules (JDK 11), the FFM classes (JDK 25), then the wheel. Returns its path."""
+    c_env = dict(os.environ, JAVA_HOME=jdk11)
     steps = [
         (['mvn', '-B', '-q', 'clean', 'package', '-DskipTests'], c_env),
         ([sys.executable, 'setup.py', 'build_ext'], c_env),
@@ -154,9 +155,10 @@ def java_first(jdk25: str) -> None:
 
 
 def main() -> int:
-    jdk21, jdk25 = jdk(21), jdk(25)
-    print('python %s on %s; JDK 21 %s; JDK 25 %s' % (sys.version.split()[0], sys.platform, jdk21, jdk25), flush=True)
-    install(build(jdk21, jdk25))
+    jdk11, jdk21, jdk25 = jdk(11), jdk(21), jdk(25)
+    print('python %s on %s; JDK 11 %s; JDK 21 %s; JDK 25 %s'
+          % (sys.version.split()[0], sys.platform, jdk11, jdk21, jdk25), flush=True)
+    install(build(jdk11, jdk25))
     python_first(jdk21, jdk25)
     suites(jdk21, jdk25)
     java_first(jdk25)
